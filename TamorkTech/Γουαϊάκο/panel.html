@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>绿檀 · Antigravity</title>
+<style>
+:root{color-scheme:light dark;--line:light-dark(#ddd,#414141);--muted:light-dark(#666,#aaa);--soft:light-dark(#f5f5f5,#242424);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+/* Codex overlays its composer even when it reports no bottom inset. */
+html{--composer:96px;--reserved:max(var(--composer),var(--host-bottom,0px),env(safe-area-inset-bottom,0px));overflow:hidden;background:Canvas}
+body{margin:0 auto;max-width:960px;display:flex;flex-direction:column;height:calc(100dvh - var(--reserved));overflow:auto;padding:14px 18px;background:Canvas;color:CanvasText}
+.conversation{display:flex;flex:1;min-height:0;flex-direction:column;gap:inherit;overflow:auto}
+.conversation>*,footer{flex-shrink:0}
+main#log{min-height:96px}
+@media(max-width:540px){
+ html{--composer:112px}
+ body{padding:10px}
+ footer .row{gap:4px}
+ footer .row button{font-size:13px;padding:5px 7px}
+}
+@media(max-height:600px){
+
+
+ main#log{padding-block:6px}
+}
+.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#status{text-align:left;overflow-wrap:anywhere}small,summary,#status,#usage,label{color:var(--muted);font-size:12px;font-weight:400}
+button,select,input,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:9px;padding:5px 10px;min-width:0;max-width:100%}
+option{background:Canvas;color:CanvasText}button,summary{cursor:pointer}button:hover{background:var(--soft)}button:disabled{opacity:.45;cursor:default}
+#send{background:CanvasText;color:Canvas;border:0;padding:6px 20px}.grow{flex:1}#log{flex:1;overflow:auto;border-top:1px solid var(--line);padding:15px 5px;overflow-wrap:anywhere}
+article{white-space:pre-wrap;margin:6px 0 14px}.user{background:var(--soft);padding:10px 15px;border-radius:16px;width:fit-content;margin-left:auto;max-width:90%}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:12px;border-radius:10px;font-size:13px}code{background:var(--soft);padding:2px 4px}
+footer{border:1px solid var(--line);padding:10px;border-radius:18px}
+textarea{display:block;width:100%;border:0;outline:none;resize:none;field-sizing:content;min-height:calc(3lh + 11px);max-height:35vh;overflow:auto}
+footer .row{margin-top:6px}
+footer svg{display:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+/* Screenshot at 150%: native bar ~560 CSS px wide, centered 42px above bottom.
+   Leave at least 288px on each side of the centerline. */
+@media(min-width:738px){
+ html{--composer:0px}
+ body{padding:10px 6px 8px; height:calc(100dvh - max(0px, var(--reserved) - 74px))}
+ footer{padding:6px 6px 8px}
+ footer .row{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:4px;height:50px;margin-top:2px}
+ footer .row button,footer #send{height:36px;padding:0 6px;white-space:nowrap}
+ footer .grow{grid-column:3}
+ footer #stop{justify-self:end}
+}
+@media(min-width:948px){
+ body{padding-inline:14px}
+ footer .row{gap:7px}
+ footer .row button,footer #send{padding-inline:10px}
+}
+@media(min-width:738px) and (width < 894px),(max-width:370px){
+ footer .row button,footer #send{display:grid;place-items:center;width:32px;height:34px;padding:0}
+ footer svg{display:block}
+ footer button span{display:none}
+}
+@media(max-height:600px){footer textarea{height:auto;max-height:22vh}}
+#error,.bad{color:light-dark(#a52917,#ffa599);white-space:pre-wrap;overflow-wrap:anywhere}#permissions,#error{max-height:28vh;overflow:auto}
+#empty{text-align:center;color:var(--muted);margin:8vh auto}details{margin:5px 0}summary{user-select:none}#model{max-width:65%}
+/* Codex covers roughly 9 CSS pixels at the top of the embedded panel. */
+body{--row-gap:10px;gap:var(--row-gap);padding-top:calc(9px + var(--row-gap))}
+@media(max-width:540px){body{--row-gap:7px}}
+@media(max-height:600px){body{--row-gap:5px}}
+</style>
+<section class="conversation">
+
+<span id="status">正在连接 Codex…</span>
+<div class="row"><select id="model" aria-label="模型"></select><select id="level" aria-label="思考强度"></select><button id="refresh">刷新模型</button></div>
+<div class="row"><label for="cwd">工作目录</label><input class="grow" id="cwd" readonly><button id="folder">选择</button></div>
+<div class="row"><button id="new">新建会话</button><button id="clear">清除对话</button><button id="compact">压缩上下文</button><span class="grow"></span><small id="usage"></small></div>
+<div id="confirm" hidden><span id="question"></span> <button id="yes">确认重建</button> <button id="no">取消</button></div>
+<main id="log"><div id="empty">消息将直接发送到本机 Antigravity CLI<br><small>模型栏显示请求的配置，无法独立核实服务端推理模型。</small></div></main>
+<div id="permissions"></div><div id="error" role="alert"></div>
+</section>
+<footer><textarea id="text" rows="3" placeholder="输入消息，Enter 发送，Shift + Enter 换行"></textarea>
+<div class="row">
+<button id="files" title="引用文件" aria-label="引用文件"><svg viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5 M9 14h6 M12 11v6"/></svg><span>引用文件</span></button>
+<button id="dir" title="引用目录" aria-label="引用目录"><svg viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2z"/></svg><span>引用目录</span></button>
+<span class="grow"></span>
+<button id="stop" title="停止" aria-label="停止" disabled><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg><span>停止</span></button>
+<button id="send" title="发送" aria-label="发送" disabled><svg viewBox="0 0 24 24"><path d="M12 21V3 M5 10l7-7 7 7"/></svg><span>发送</span></button>
+</div></footer>
+<script>
+const $=id=>document.getElementById(id), pending=new Map()
+let origin='',seq=0,key='',cursor=0,state={},choice='',previous='',last=null,busy=false,timer,perm='',target=''
+function call(method,params,notify=false){
+ const msg={jsonrpc:'2.0',method,params}
+ if(notify){parent.postMessage(msg,origin||'*');return}
+ msg.id=++seq
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{pending.delete(msg.id);reject(Error('宿主未响应 '+method+'，请检查状态，避免重复发送'))},60000)
+  pending.set(msg.id,m=>{clearTimeout(timeout);m.error?reject(Error(m.error.message)):resolve(m.result)})
+  parent.postMessage(msg,origin||'*')
+ })
+}
+window.addEventListener('message',({source,origin:o,data:m})=>{
+ if(source!==parent||m?.jsonrpc!=='2.0'||(origin&&origin!==o))return
+ const context=m.result?.hostContext||(m.method==='ui/notifications/host-context-changed'?m.params:null)
+ const theme=context?.theme
+ const bottom=context?.safeAreaInsets?.bottom??context?.safeArea?.insets?.bottom
+ if(Number.isFinite(bottom)&&bottom>=0)document.documentElement.style.setProperty('--host-bottom',bottom+'px')
+ if(['light','dark'].includes(theme))document.documentElement.style.colorScheme=theme
+ if(pending.has(m.id)&&!m.method){
+  if(!origin&&o!=='null')origin=o
+  pending.get(m.id)(m);pending.delete(m.id)
+ }
+})
+function node(root,tag,text,cls=''){
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;root.append(n);return n
+}
+function markdown(n,s){
+ n.replaceChildren()
+ s.split(/^\x60\x60\x60[^\n]*\n?/gm).forEach((part,i)=>{
+  if(i%2){
+   const box=node(n,'pre','')
+   node(box,'button','复制代码').onclick=async e=>{
+    try{await navigator.clipboard.writeText(part);e.target.textContent='已复制'}catch{fail('宿主不允许访问剪贴板，请选中复制')}
+   }
+   node(box,'div',part)
+  }else for(const t of part.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60|^#{1,6} .+$)/gm)){
+   if(t.startsWith('**')&&t.endsWith('**'))node(n,'strong',t.slice(2,-2))
+   else if(t.startsWith('\x60')&&t.endsWith('\x60'))node(n,'code',t.slice(1,-1))
+   else if(/^#+ /.test(t))node(n,'strong',t.replace(/^#+ /,''))
+   else n.append(t)
+  }
+ })
+}
+function append([type,v]){
+ const log=$('log')
+ $('empty')?.remove()
+ if(type==='回复'||type==='思考'){
+  if(last?.type!==type){
+   let root=log
+   if(type==='思考'){root=node(log,'details','');node(root,'summary',type)}
+   last={type,n:node(root,'article',''),s:''}
+  }
+  last.s+=v;last.n.textContent=last.s;return
+ }
+ if(last?.type==='回复')markdown(last.n,last.s)
+ last=null
+ if(type==='你')node(log,'article',v,'user')
+ else if(type==='指定模型')node(log,'small','请求 · '+v)
+ else if(type==='错误')node(log,'article',v,'bad')
+ else{
+  const d=node(log,'details','')
+  node(d,'summary',[type,v.title,v.status,v.stopReason].filter(Boolean).join(' · '))
+  node(d,'pre',JSON.stringify(v,null,2))
+ }
+}
+let groups={},previousSelectionAllowed=true
+function levels(){
+ const items=groups[$('model').value]||[]
+ $('level').replaceChildren(...items.map(([id,name])=>new Option(name,id)))
+ $('level').value=choice
+ $('level').hidden=items.length===1&&items[0][1]==='默认'
+}
+function models(d){
+ const token=JSON.stringify([d.models,d.groups])
+ if(previous===token)return
+ previous=token;groups=Object.create(null)
+ for(const [id,name] of Object.entries(d.models)){
+  const g=d.groups.find(x=>x.value===id)||d.groups.filter(x=>id.startsWith(x.value+'-')).sort((a,b)=>b.value.length-a.value.length)[0]
+  const label=g?.name||name
+  ;(groups[label]??=[]).push([id,g&&g.value!==id?name.slice(label.length).trim().replace(/^\((.*)\)$/,'$1')||id:'默认'])
+ }
+ if(!choice&&d.status==='就绪'&&d.models[d.selected]&&previousSelectionAllowed)choice=d.selected
+ $('model').replaceChildren(...Object.keys(groups).map(x=>new Option(x,x)))
+ $('model').value=Object.keys(groups).find(g=>groups[g].some(([id])=>id===choice))||''
+ if(choice&&!d.models[choice]&&d.status==='就绪'){choice='';previousSelectionAllowed=false;fail('所选模型不可用，请重新选择。')}
+ levels()
+}
+function controls(){
+ const ready=state.status==='就绪'&&!busy&&!Object.keys(state.permissions||{}).length
+ for(const id of ['model','level','refresh','send','compact'])$(id).disabled=!ready
+ $('send').disabled||=!state.models?.[choice]
+ $('compact').disabled||=!state.compact||!state.models?.[choice]
+ $('compact').title=state.compact?'调用 agy /compact':'CLI 尚未声明 /compact，部分版本在首轮开始后提供'
+ $('stop').disabled=busy||state.status!=='执行中'
+ for(const id of ['new','clear','folder'])$(id).disabled=busy||(!ready&&state.status!=='断开')
+}
+function draw(d){
+ const log=$('log'),bottom=log.scrollHeight-log.scrollTop-log.clientHeight<70
+ if(key!==d.key){
+  if(key){log.replaceChildren();$('text').value='';last=null;previous=''}
+  key=d.key;cursor=0
+ }
+ state=d
+ $('status').textContent='agy '+d.version+' · '+d.status
+ $('cwd').value=$('cwd').title=d.cwd
+ $('usage').textContent=d.usage?d.usage.used.toLocaleString()+' / '+d.usage.size.toLocaleString()+' tokens':''
+ models(d)
+ if(cursor===d.index){d.events.forEach(append);cursor+=d.events.length}
+ if(bottom)log.scrollTop=log.scrollHeight
+ if(perm!==JSON.stringify(d.permissions)){
+  perm=JSON.stringify(d.permissions);$('permissions').replaceChildren()
+  for(const [request,p] of Object.entries(d.permissions)){
+   const n=node($('permissions'),'section','等待权限确认')
+   node(n,'pre',JSON.stringify(p.toolCall,null,2))
+   for(const o of p.options)node(n,'button',o.name).onclick=()=>run('answer',{request,choice:o.optionId})
+  }
+ }
+ controls()
+}
+function fail(msg){$('error').textContent=msg}
+function schedule(ms){clearTimeout(timer);timer=setTimeout(()=>run('read'),ms)}
+async function run(op,args={}){
+ if(busy){
+  if(op!=='read')fail('正在读取状态，请稍后操作')
+  return
+ }
+ busy=true;clearTimeout(timer)
+ if(op!=='read'){fail('');controls()}
+ try{
+  const r=await call('tools/call',{name:'agy_panel',arguments:{op,key,cursor,...args}})
+  const d=r.structuredContent
+  if(!d||d.error)throw Error(d?.error||r.content?.[0]?.text||'插件响应格式错误')
+  if(d.paths){
+   if(!d.paths.length)return
+   if(args.type==='cwd')confirmReset(d.paths[0])
+   else insert(d.paths)
+  }else{
+   draw(d)
+   if(op==='send'&&$('text').value===args.text)$('text').value=''
+  }
+ }catch(e){fail(e.message)}
+ finally{busy=false;controls();schedule(document.hidden?6000:state.events?.length===200?30:state.status==='执行中'?350:1600)}
+}
+function insert(paths){
+ const n=$('text');n.setRangeText(paths.join('\n')+'\n',n.selectionStart,n.selectionEnd,'end');n.focus()
+}
+function confirmReset(path){
+ target=path;$('question').textContent='将清空当前对话并在 '+path+' 新建 CLI 会话。';$('confirm').hidden=false
+}
+$('yes').onclick=()=>{$('confirm').hidden=true;run('reset',{cwd:target})}
+$('no').onclick=()=>$('confirm').hidden=true
+$('new').onclick=$('clear').onclick=()=>confirmReset(state.cwd)
+$('model').onchange=()=>{choice=groups[$('model').value][0][0];levels();controls()}
+$('level').onchange=()=>{choice=$('level').value;controls()}
+$('send').onclick=()=>run('send',{model:choice,text:$('text').value})
+$('text').onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}}
+$('text').ondrop=e=>{
+ if(!e.dataTransfer.files.length)return
+ e.preventDefault()
+ const paths=Array.from(e.dataTransfer.files,f=>f.path)
+ if(paths.every(Boolean))insert(paths)
+ else fail('宿主未提供完整路径，请使用“引用文件”。')
+}
+for(const id of ['files','dir','folder'])$(id).onclick=()=>run('pick',{type:id==='folder'?'cwd':id})
+for(const id of ['stop','refresh','compact'])$(id).onclick=()=>run(id,{model:choice})
+controls()
+call('ui/initialize',{appInfo:{name:'绿檀 · Antigravity',version:'0.1.0'},appCapabilities:{},protocolVersion:'2025-11-21'}).then(()=>{
+ call('ui/notifications/initialized',{},true)
+ document.addEventListener('visibilitychange',()=>schedule(10))
+ run('read')
+}).catch(e=>fail(e.message))
+</script></html>
+

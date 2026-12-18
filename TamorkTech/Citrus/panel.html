@@ -1,0 +1,291 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>紫柚 · 监控阀</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#17181b);--card:light-dark(white,#212327);--text:light-dark(#192537,#edeff3);--muted:light-dark(#647184,#abb5c6);--line:light-dark(#e2e6eb,#373b43);--green:light-dark(#00786b,#55d1bd);--blue:light-dark(#485cc0,#9ba8ff);--amber:light-dark(#ac501b,#ffaf77)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1170px;margin:auto;padding:clamp(10px,3vw,36px)}
+header,.line,nav,.tabs,.filters{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:23px;letter-spacing:-.6px}h2{font-size:16px}small,.quiet,summary{font-size:12px;color:var(--muted)}
+button,select,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;max-width:100%;cursor:pointer}button:hover,select:hover{border-color:var(--green)}button.active{background:var(--text);color:var(--bg);border-color:transparent}button{font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}
+section,.tile{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:clamp(14px,2vw,23px);min-width:0}
+section{margin-top:16px}.grid section{margin:0}
+#quota section{padding:clamp(12px,1.7vw,19px)}
+#snapshot-heading{margin-top:clamp(18px,2.4vw,26px)}
+.big{font-size:clamp(33px,4.5vw,49px);letter-spacing:-1.8px;font-weight:630;line-height:1.25;color:var(--accent)}
+.reset{font-weight:600;font-size:16px;text-align:right}
+.track{background:var(--line);border-radius:8px;height:8px;position:relative;margin:12px 0 4px}.track i{display:block;height:100%;background:var(--accent);border-radius:8px}
+.track b{position:absolute;top:-5px;width:3px;height:18px;transform:translateX(-50%);background:var(--text);border-radius:2px;box-shadow:0 0 0 1px var(--card)}
+.forecast{font-size:13px;margin-top:8px;color:var(--amber)}
+#quota .quiet{display:block;margin-top:8px}
+#cards{margin:-4px 0 18px;justify-content:start}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.tile{padding:15px}.value{font-weight:620;font-size:clamp(19px,2.4vw,26px);letter-spacing:-.5px;overflow-wrap:anywhere}
+nav{margin:24px 0 12px}.filters,.tabs{justify-content:start;gap:6px}select{max-width:min(100%,320px);text-overflow:ellipsis}
+#graph{position:relative;margin:18px 0 0;min-height:185px}svg{display:block;width:100%;overflow:visible}#tip{pointer-events:none;position:absolute;background:var(--text);color:var(--bg);padding:8px 12px;white-space:pre-line;border-radius:9px;font-size:12px;top:4px;max-width:90%}
+#legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}em{font-style:normal}
+.scroll{overflow:auto;max-height:420px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:11px 9px}th{font-weight:500;color:var(--muted);position:sticky;top:0;background:var(--card)}td:first-child,th:first-child{text-align:left;padding-left:0;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+td button{background:none;border:none;color:var(--green);padding:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+details{margin-top:18px;color:var(--muted);font-size:13px}summary{cursor:pointer}details p{margin:8px 0}
+#scope{overflow-wrap:anywhere}#status{font-size:12px;color:var(--muted)}#dates[hidden]{display:none}
+#agy-quota td:first-child{white-space:normal}#agy-query:disabled{opacity:.55;cursor:default}
+@media(max-width:760px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{gap:10px}.reset{text-align:left}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.tile{padding:10px}.four{gap:8px}.reset{text-align:right}button{padding:5px 7px}}
+</style>
+<main>
+<header><h1>紫柚 · 监控阀</h1><div class="line"><span id="status">读取本地记录…</span><button id="reload">刷新</button></div></header>
+<div class="grid" id="quota"></div><div class="line" id="cards"></div>
+<section aria-labelledby="agy-heading">
+<div class="line"><h2 id="agy-heading">Antigravity 额度</h2><button id="agy-query" disabled>查询额度</button></div>
+<p id="agy-status" class="quiet" role="status"></p>
+<div id="agy-quota" class="scroll"></div>
+</section>
+<div class="line" id="snapshot-heading"><h2>会话快照</h2><small id="scope"></small></div><div class="four" id="summary"></div>
+<nav><div class="filters" id="ranges"><button data-n="1" class="active">今日</button><button data-n="7">近 7 天</button><button data-n="30">近 30 天</button><button data-n="0">自定义</button></div><select aria-label="会话" id="session"><option value="">全部会话</option></select></nav>
+<div id="dates" class="filters" hidden><input type="date" id="from" aria-label="起始日期">至<input type="date" id="to" aria-label="结束日期"></div>
+<section><div class="line"><h2>使用趋势</h2><div class="tabs" id="tabs"></div></div>
+<div id="legend" class="quiet"></div><div id="graph"></div><small id="note"></small></section>
+<section><div class="line"><h2>区间统计</h2><small id="period"></small></div><div id="stats" class="four"></div></section>
+<section><h2>模型分布</h2><div id="models" class="scroll"></div></section>
+<section><h2>会话排行</h2><div id="threads" class="scroll"></div></section>
+<details><summary>统计口径与数据限制</summary>
+<p>Codex 额度来自本机快照，过期后等待新记录。Antigravity 额度在点击查询时读取。两者均按本地时区显示重置时间，和日期、会话筛选无关。</p>
+<p>竖线表示剩余时间占比。色条短于竖线时，额度消耗偏快。仅对周额度按本周额度周期开始至快照时的平均速度估算，仅在预计提前用完时提醒。每周额度周期的前 1 小时、快照超过 15 分钟时暂停预测。</p>
+<p>重置卡仅显示手动登记的到期时间，按本地时区显示。可在插件 server.py 旁的 reset-cards.json 中填写带时区的时间数组，例如 ["2027-01-08T23:59:00-08:00"]。</p>
+<p>顶部显示选定会话或最新活动的普通会话，不随日期变化。上下文按最后一次请求的总 Token 与模型窗口估算，压缩后等待新请求。命中率为缓存输入除以输入，效率为输出除以非缓存输入。</p>
+<p>请求按有效 token_count 增量计数，重复累计值跳过，继承记录按轮次和用量去重。重试仅计有独立用量的记录。总量包含缓存，推理已计入输出。模型按轮次归属，含本地自动审查。仅统计 sessions 目录中仍可读的记录。</p>
+<p>速度优先按单次调用的输出除以扣除首 Token 等待后的生成时间估算。多步回复按末次可见输出和最终消息时长估算。样本至少 80 Token、2 秒，保留最近有效值。均速为有效样本算术平均。首 Token 延迟按有记录的轮次统计。</p></details>
+</main>
+<script>
+const $=id=>document.getElementById(id), num=n=>n==null||!Number.isFinite(n)?'—':Math.round(n).toLocaleString('zh-CN'),pct=n=>n==null?'—':n.toFixed(1)+'%',rate=n=>n==null?'—':n.toFixed(1)+' t/s'
+const pad=n=>String(n).padStart(2,'0'), day=t=>{let d=new Date(t);return [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')},clock=t=>new Date(t).toTimeString().slice(0,5),stamp=t=>day(t).slice(5).replace('-','/')+' '+clock(t)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const sum=(a,k)=>a.reduce((s,x)=>s+(x[k]??0),0),ratio=(n,d)=>d?n/d:null,avg=(a,k)=>ratio(sum(a,k),a.filter(x=>x[k]!=null).length)
+const hit=a=>a.length&&a.every(x=>x.c!=null)&&sum(a,'i')?100*sum(a,'c')/sum(a,'i'):null
+const ctx=x=>x?.w?100*x.u/x.w:null,eff=(i,c,o)=>c!=null&&i>c?(o/(i-c)).toFixed(3):'—'
+const tile=(k,v,h='')=>'<div class="tile"><small>'+k+'</small><div class="value">'+v+'</div><small>'+h+'</small></div>'
+let data,days=1,tab=0,activeRows=[],focusId='',start,end,checked=0
+const charts=['Token','吞吐量','缓存命中','上下文','额度']
+$('tabs').innerHTML=charts.map((v,i)=>'<button data-n="'+i+'" class="'+(i?'':'active')+'">'+v+'</button>').join('')
+function pace(q,now){
+ const [sample,m,remaining,reset]=q
+ const span=m*60000, elapsed=span-(reset-sample)
+
+ let note=''
+ if(remaining<=0) note='额度已用完'
+ else if(sample>now || now-sample>900000) note='快照已过时，等待更新'
+ else if(elapsed<60*60000) note='周期刚开始，暂不预测'
+ else if(remaining<100){
+  const finish=sample+elapsed*remaining/(100-remaining)
+  if(finish<=now) note='预计用完时间已过，等待新快照'
+  else if(finish<reset-60000)return '<p class="forecast">额度预计于 '+stamp(finish)+' 耗尽。</p>'
+ }
+ return note?'<small class="quiet">'+note+'</small>':''
+}
+function quota(){
+ if(!data)return
+ const now=Date.now()
+ const cards=data.cardExpiry
+ $('cards').innerHTML='<span>重置卡</span><small>'+(!cards?'未读取到记录，到期时间未知':cards.length?cards.map(t=>day(t)+' '+clock(t)+(t<=now?' 已到期':' 到期')).join(' · '):'暂无登记')+'</small>'
+ $('quota').innerHTML=[300,10080].map((m,i)=>{
+  const q=data.limits.findLast(x=>x[1]===m),ok=q&&q[3]>now
+  const mins=ok?Math.ceil((q[3]-now)/60000):0
+  const left=(mins>=1440?Math.floor(mins/1440)+' 天 ':'')+(mins>=60?Math.floor(mins/60)%24+' 小时 ':'')+mins%60+' 分'
+  const time=ok?Math.min(100,100*(q[3]-now)/(m*60000)):0
+  const marker=ok?'<b aria-hidden="true" style="left:'+time+'%"></b>':''
+  const color=i&&ok&&q[2]<=15?'amber':i?'blue':'green'
+  return '<section style="--accent:var(--'+color+')"><div class="line"><h2>'+(i?'每周剩余':'5 小时剩余')+'</h2><small>'+(q?'快照 '+stamp(q[0]):'暂无快照')+'</small></div><div class="line"><div class="big">'+(ok?q[2]+'%':'—')+'</div><div class="reset">'+(ok?(i&&day(now)!==day(q[3])?stamp(q[3]):clock(q[3]))+' 重置<br><small>还有 '+left+'</small>':'等待新快照')+'</div></div><div class="track"><i style="width:'+(ok?Math.max(0,Math.min(100,q[2])):0)+'%"></i>'+marker+'</div>'+(ok&&i?pace(q,now):'')+'</section>'
+ }).join('')
+}
+function group(rows,key){
+ const map=new Map()
+ for(const x of rows){const k=x[key];if(!map.has(k))map.set(k,[]);map.get(k).push(x)}
+ return [...map].sort((a,b)=>sum(b[1],'u')-sum(a[1],'u'))
+}
+function table(rows,key){
+ const isThread=key==='id'
+ return '<table><thead><tr><th>'+(isThread?'会话':'模型')+'</th><th>请求</th><th>输入</th><th>缓存命中</th><th>输出</th><th>总 Token</th><th>'+(isThread?'末次上下文':'平均速度')+'</th></tr></thead><tbody>'+group(rows,key).map(([k,a])=>{
+ const label=esc(isThread?data.names[k]:k)
+ return '<tr><td title="'+label+'">'+(isThread?'<button data-id="'+esc(k)+'">'+label+'</button>':label)+'</td>'+[a.length,num(sum(a,'i')),pct(hit(a)),num(sum(a,'o')),num(sum(a,'u')),isThread?pct(ctx(a.at(-1))):rate(avg(a,'s'))].map(x=>'<td>'+x+'</td>').join('')+'</tr>'
+ }).join('')+'</tbody></table>'+(rows.length?'':'<p class="quiet">该时段没有记录</p>')
+}
+function render(){
+ if(!data)return
+ const id=$('session').value
+ focusId=id||data.rows.findLast(x=>x.m!=='codex-auto-review')?.id||data.rows.at(-1)?.id
+ const focus=data.rows.filter(x=>x.id===focusId),last=focus.at(-1),sample=focus.findLast(x=>x.s!=null)
+ $('scope').textContent=last?(id?'已选会话':'最新活动')+' · '+data.names[focusId]+' · '+stamp(last.t):'暂无会话'
+ const compressed=data.marks.some(([t,k])=>k===focusId&&t>last?.t)
+ $('summary').innerHTML=tile('输出速度',rate(sample?.s),sample?'估算于 '+stamp(sample.t):'暂无有效样本')+tile('上下文占用',compressed?'—':pct(ctx(last)),compressed?'压缩后等待更新':num(last?.u)+' / '+num(last?.w))+tile('缓存命中率',pct(hit(last?[last]:[])),'末次请求')+tile('Token 效率',last?eff(last.i,last.c,last.o):'—','输出 / 非缓存输入')
+ const now=new Date();now.setHours(0,0,0,0)
+ if(days){$('to').value=day(now);now.setDate(now.getDate()-days+1);$('from').value=day(now)}
+ start=+new Date($('from').value+'T00:00:00')
+ const until=new Date($('to').value+'T00:00:00');until.setDate(until.getDate()+1);end=+until
+ const a=activeRows=data.rows.filter(x=>x.t>=start&&x.t<end&&(!id||id===x.id))
+ $('period').textContent=start<end?$('from').value+' — '+$('to').value:'请检查日期范围'
+ const i=sum(a,'i'),c=a.every(x=>x.c!=null)?sum(a,'c'):null,o=sum(a,'o'),u=sum(a,'u'),l=avg(a,'l')
+ $('stats').innerHTML=[['总 Token',num(u)],['请求次数',num(a.length)],['每次平均',num(ratio(u,a.length))],['加权命中率',pct(hit(a))],['输入',num(i)],['缓存读取',num(c)],['非缓存输入',num(c==null?null:i-c)],['输出',num(o)],['其中推理',num(a.every(x=>x.r!=null)?sum(a,'r'):null)],['平均速度',rate(avg(a,'s')),a.filter(x=>x.s!=null).length+' 个样本'],['平均首 Token 延迟',l==null?'—':(l/1000).toFixed(2)+' s'],['Token 效率',eff(i,c,o)]].map(x=>tile(...x)).join('')
+ $('models').innerHTML=table(a,'m');$('threads').innerHTML=table(a,'id');plot()
+}
+function plot(){
+ if(!data)return
+ const g=$('graph'),a=activeRows,colors=['var(--green)','var(--blue)','var(--amber)']
+ const labels=[['非缓存输入','缓存输入','输出'],['输出速度'],['命中率'],['上下文占用'],['5 小时剩余','每周剩余']][tab]
+ const hourly=end-start<=25*3600000
+ let points=[]
+ if(!tab){
+  const bins=new Map()
+  for(const x of a){
+   const d=new Date(x.t);if(hourly)d.setMinutes(0,0,0);else d.setHours(0,0,0,0)
+   if(!bins.has(+d))bins.set(+d,[0,0,0])
+   const v=bins.get(+d);v[0]+=x.i-(x.c??0);v[1]+=x.c??0;v[2]+=x.o
+  }
+  points=[...bins]
+ }else if(tab===4){
+  const values=[null,null]
+  for(const [t,m,v] of data.limits){
+   if(t>=end)break
+   values[m===300?0:1]=v
+   if(t>=start){if(points.at(-1)?.[0]===t)points.pop();points.push([t,[...values]])}
+  }
+ }else{
+  const source=tab===3?data.rows.filter(x=>x.id===focusId&&x.t>=start&&x.t<end):a
+  points=source.map(x=>[x.t,[tab===1?x.s:tab===2?hit([x]):ctx(x)]]).filter(x=>x[1][0]!=null)
+ }
+ $('legend').innerHTML=labels.map((v,i)=>'<em style="color:'+colors[i]+'">● '+v+'</em>').join('')
+ const marks=data.marks.filter(([t,k])=>tab===3&&k===focusId&&t>=start&&t<end)
+ $('note').textContent=[(hourly?'按小时':'按日')+'汇总有记录的时段', '按有效生成样本估算','每次请求的缓存输入占比','仅显示顶部会话 · 虚线标记压缩（'+marks.length+' 次）','账户快照，不受会话筛选影响'][tab]
+ g.onpointermove=null;g.onpointerleave=null
+ if(!points.length){g.innerHTML='<p class="quiet">该时段暂无可用样本</p>';return}
+ const W=Math.max(200,g.clientWidth),H=185,L=48,R=W-12
+ const min=points[0][0],max=points.at(-1)[0],step=(R-L)/points.length
+ const X=t=>min===max?(L+R)/2:L+(R-L)*(t-min)/(max-min)
+ const px=j=>tab?X(points[j][0]):L+(j+.5)*step
+ const peak=tab>=2?100:points.reduce((z,p)=>Math.max(z,p[1].reduce((s,v)=>s+v,0)),1)*1.08
+ const Y=v=>H-(H-10)*v/peak
+ const fmt=n=>tab>=2?pct(n):tab===1?rate(n):num(n)
+ let svg='<svg height="212" role="img" aria-label="'+charts[tab]+'趋势">'
+ for(let j=0;j<=4;j++){
+  const v=j*peak/4,y=Y(v)
+  svg+='<path stroke="var(--line)" d="M'+L+' '+y+'H'+R+'"/><text x="40" y="'+(y+4)+'" fill="var(--muted)" font-size="11" text-anchor="end">'+(tab>=2?v+'%':Intl.NumberFormat('en',{notation:'compact'}).format(v))+'</text>'
+ }
+ if(!tab)points.forEach(([,vs],j)=>{
+  let base=0;const width=Math.min(50,step*.7)
+  vs.forEach((v,i)=>{svg+='<rect x="'+(px(j)-width/2)+'" y="'+Y(base+v)+'" width="'+width+'" height="'+(Y(base)-Y(base+v))+'" fill="'+colors[i]+'"/>';base+=v})
+ })
+ else labels.forEach((_,i)=>{
+  const coords=points.flatMap(([t,v])=>v[i]==null?[]:[[X(t),Y(v[i])]])
+  if(!coords.length)return
+  svg+='<polyline fill="none" stroke="'+colors[i]+'" stroke-width="2" points="'+coords.map(p=>p.join(',')).join(' ')+'"/>'
+  if(coords.length<40)for(const [x,y] of coords)svg+='<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+colors[i]+'"/>'
+ })
+ for(const [t] of marks)if(t>=min&&t<=max)svg+='<path d="M'+X(t)+' 8V185" stroke="var(--amber)" stroke-dasharray="4 4"/>'
+ if(!tab&&step>65)for(let j=1;j<points.length-1;j++)svg+='<text x="'+px(j)+'" y="205" text-anchor="middle" font-size="11" fill="var(--muted)">'+(hourly?clock(points[j][0]):stamp(points[j][0]).slice(0,5))+'</text>'
+ for(const [x,t,anchor] of min===max?[[(L+R)/2,min,'middle']]:[[L,min,'start'],[R,max,'end']])svg+='<text x="'+x+'" y="205" text-anchor="'+anchor+'" font-size="11" fill="var(--muted)">'+(hourly?clock(t):stamp(t).slice(0,5))+'</text>'
+ g.innerHTML=svg+'</svg><div id="tip" hidden></div>'
+ g.onpointermove=e=>{
+  const x=e.clientX-g.getBoundingClientRect().left
+  let j=0;for(let i=1;i<points.length;i++)if(Math.abs(px(i)-x)<Math.abs(px(j)-x))j=i
+  const tip=$('tip');tip.hidden=false
+  tip.textContent=stamp(points[j][0])+'\n'+labels.map((v,i)=>v+'  '+fmt(points[j][1][i])).join('\n')
+  tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x+10))+'px'
+ }
+ g.onpointerleave=()=>{if($('tip'))$('tip').hidden=true}
+}
+for(const id of ['tabs','ranges'])$(id).onclick=e=>{
+ if(!e.target.dataset.n)return
+ for(const b of $(id).children)b.classList.toggle('active',b===e.target)
+ if(id==='tabs'){tab=+e.target.dataset.n;plot()}
+ else{days=+e.target.dataset.n;$('dates').hidden=!!days;render()}
+}
+$('session').onchange=$('from').onchange=$('to').onchange=render
+$('threads').onclick=e=>{if(e.target.dataset.id){$('session').value=e.target.dataset.id;render();window.scrollTo(0,0)}}
+new ResizeObserver(()=>plot()).observe($('graph'))
+let seq=0,origin='',pending=0,timer,ready=false,previous=''
+function send(method,params,request=true){
+ const msg={jsonrpc:'2.0',method,params}
+ if(request)msg.id=++seq
+ parent.postMessage(msg,origin||'*')
+ return msg.id
+}
+function schedule(ms=10000){
+ clearTimeout(timer)
+ if(ready&&!document.hidden)timer=setTimeout(refresh,ms)
+}
+function refresh(){
+ if(document.hidden||!ready)return
+ if(pending){$('status').textContent='刷新超时 · 保留上次数据';pending=0;schedule(20000);return}
+ if(agyRequest){schedule();return}
+ pending=send('tools/call',{name:'capsule_read',arguments:{}})
+ schedule(15000)
+}
+$('reload').onclick=()=>{if(!pending)refresh()}
+let agyRequest=0, agyTimer, agyChecked=0
+function finishAgy(message,result){
+ clearTimeout(agyTimer)
+ agyRequest=0
+ $('agy-query').disabled=false
+ const groups=result?.structuredContent?.groups
+ if(!Array.isArray(groups)||!groups.length){
+  $('agy-status').textContent=(message||result?.structuredContent?.error||'查询失败')+
+   (agyChecked?' · 保留 '+day(agyChecked)+' '+clock(agyChecked)+' 的结果':'')
+  return
+ }
+ const rows=groups.map(group=>{
+  const buckets=Array.isArray(group?.buckets)?group.buckets:[]
+  const cells=['5h','weekly'].map(window=>{
+   const bucket=buckets.find(item=>item?.window===window)
+   const fraction=bucket?.remaining_fraction, count=bucket?.remaining_count
+   const remaining=Number.isFinite(fraction)?pct(fraction*100):num(count)
+   const reset=Date.parse(bucket?.reset_time)
+   return '<td>'+remaining+'</td><td>'+(Number.isFinite(reset)?day(reset)+' '+clock(reset):'--')+'</td>'
+  }).join('')
+  return '<tr><td>'+esc(group?.name||'未命名组')+'</td>'+cells+'</tr>'
+ }).join('')
+ $('agy-quota').innerHTML='<table><thead><tr><th scope="col">模型组</th><th scope="col">5 小时剩余</th><th scope="col">5 小时重置</th><th scope="col">每周剩余</th><th scope="col">每周重置</th></tr></thead><tbody>'+rows+'</tbody></table>'
+ agyChecked=Date.now()
+ $('agy-status').textContent='查询于 '+day(agyChecked)+' '+clock(agyChecked)
+}
+$('agy-query').onclick=()=>{
+ if(!ready||agyRequest)return
+ $('agy-query').disabled=true
+ $('agy-status').textContent='查询中…'
+ agyRequest=send('tools/call',{name:'capsule_antigravity_usage',arguments:{}})
+ agyTimer=setTimeout(()=>finishAgy('查询超时'),35000)
+}
+function display(result){
+ const d=result?.structuredContent
+ if(!Array.isArray(d?.rows)){$('status').textContent='刷新失败 · 保留上次数据';schedule(30000);return}
+ checked=Date.now()
+ $('status').textContent='本地读取 '+new Date(checked).toTimeString().slice(0,8)+(d.skipped?' · 跳过 '+d.skipped+' 个文件':'')
+ const key=JSON.stringify(d)+day(checked)
+ if(key!==previous){
+  data=d
+  const select=$('session'),old=select.value
+  select.length=1
+  for(const id of new Set([...d.rows].reverse().map(x=>x.id)))select.add(new Option(d.names[id],id))
+  select.value=d.names[old]?old:''
+  quota();render();previous=key
+ }
+ schedule()
+}
+setInterval(()=>{if(!document.hidden)quota()},10000)
+window.addEventListener('message',({source,data:m,origin:o})=>{
+ if(source!==parent||m?.jsonrpc!=='2.0'||(origin&&origin!==o))return
+ if(m.id===init&&m.result){
+   if(o!=='null')origin=o
+   ready=true
+   $('agy-query').disabled=false
+   send('ui/notifications/initialized',{},false)
+   schedule(1500)
+ }
+ if(m.method==='ui/notifications/tool-result'&&Array.isArray(m.params?.structuredContent?.rows))display(m.params)
+ if(agyRequest&&m.id===agyRequest)finishAgy(m.error?.message,m.result)
+ if(pending&&m.id===pending){pending=0;display(m.result)}
+ if(m.method==='ui/notifications/host-context-changed'||m.id===init){
+   const theme=(m.params||m.result?.hostContext)?.theme
+   if(['light','dark'].includes(theme))document.documentElement.style.colorScheme=theme
+ }
+})
+document.addEventListener('visibilitychange',()=>schedule(50))
+const init=send('ui/initialize',{appInfo:{name:'紫柚 · 监控阀',version:'0.5.0'},appCapabilities:{},protocolVersion:'2025-11-21'})
+</script></html>

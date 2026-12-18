@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "agy-chat": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-X",
+        "utf8",
+        "server.py"
+      ]
+    }
+  }
+}
