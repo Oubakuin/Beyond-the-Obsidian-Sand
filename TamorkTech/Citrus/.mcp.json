@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "capsule": {
+      "command": "python",
+      "args": [
+        "-B",
+        "-X",
+        "utf8",
+        "server.py"
+      ]
+    }
+  }
+}
