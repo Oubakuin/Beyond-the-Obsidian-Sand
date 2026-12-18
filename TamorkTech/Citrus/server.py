@@ -1,3 +1,4 @@
+from base64 import b64encode
 import json,sys
 import os
 import re
@@ -15,16 +16,27 @@ AGY_USAGE = [
     str(AGY_DIR / "pwsh" / "pwsh.exe"), "-NoProfile", "-NonInteractive",
     "-File", str(AGY_DIR / "agy" / "agy.ps1"), "usage", "--json",
 ]
+ICON_FILE = Path(__file__).with_name("assets") / "citrus.png"
+ICONS = [{
+    "src": "data:image/png;base64," + b64encode(ICON_FILE.read_bytes()).decode("ascii"),
+    "mimeType": "image/png",
+    "sizes": ["64x64"],
+}] if ICON_FILE.is_file() else []
+
+
 def tool(name,entry=False):
     meta={"ui":{"resourceUri":URI,"visibility":["app"]},"ui/resourceUri":URI}
     if entry:
         meta["openai/ui"]={"entrypoints":[{"type":"global"}]}
     schema={"type":"object","properties":{},"additionalProperties":False}
     remote = name == "capsule_antigravity_usage"
-    return dict(name=name,title="Antigravity 额度" if remote else "紫柚 · 监控阀",
+    result = dict(name=name,title="Antigravity 额度" if remote else "紫柚 · 监控阀",
                 description="查询已登录账户的 Antigravity 额度" if remote else "只读本地用量快照",
                 inputSchema=schema,
                 annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=remote),_meta=meta)
+    if entry and ICONS:
+        result["icons"] = ICONS
+    return result
 
 
 def antigravity_usage():
@@ -86,7 +98,7 @@ def card_expiry():
 
 def rpc(m):
     method=m["method"];p=m.get("params") or {}
-    if method=="initialize":return dict(protocolVersion=p["protocolVersion"] if p.get("protocolVersion") in ["2024-11-05","2025-03-26","2025-06-18","2025-11-25"] else "2025-11-25",capabilities={"tools":{},"resources":{}},serverInfo=dict(name="codex-capsule",version="0.5.0"))
+    if method=="initialize":return dict(protocolVersion=p["protocolVersion"] if p.get("protocolVersion") in ["2024-11-05","2025-03-26","2025-06-18","2025-11-25"] else "2025-11-25",capabilities={"tools":{},"resources":{}},serverInfo=dict(name="codex-capsule",version="0.5.0",icons=ICONS))
     if method=="ping":return {}
     if method=="tools/list":return {"tools":[tool("capsule_open",True),tool("capsule_read"),tool("capsule_antigravity_usage")]}
     res=dict(uri=URI,mimeType=MIME,name="紫柚 · 监控阀")

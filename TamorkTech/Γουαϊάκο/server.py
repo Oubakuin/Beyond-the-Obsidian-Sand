@@ -1,4 +1,5 @@
 import asyncio as aio
+from base64 import b64encode
 import json
 import os
 from pathlib import Path
@@ -256,22 +257,33 @@ async def action(a):
             s.task=aio.create_task(s.turn(a['model'],text))
     return session.snapshot(a)
 
+ICON_FILE = Path(__file__).with_name("assets") / "gaiac.png"
+ICONS = [{
+    "src": "data:image/png;base64," + b64encode(ICON_FILE.read_bytes()).decode("ascii"),
+    "mimeType": "image/png",
+    "sizes": ["64x64"],
+}] if ICON_FILE.is_file() else []
+
+
 def tool(name,entry=False):
     meta={'ui':{'resourceUri':URI,'visibility':['app']},'ui/resourceUri':URI}
     if entry:
         meta['openai/ui']={'entrypoints':[{'type':'global'}]}
     props={k:{'type':'string'} for k in 'op key text model cwd request choice type'.split()}
     props['cursor']={'type':'integer','minimum':0}
-    return dict(name=name,title='绿檀 · Antigravity',description='Antigravity CLI 本机会话',
+    result = dict(name=name,title='绿檀 · Antigravity',description='Antigravity CLI 本机会话',
         inputSchema=dict(type='object',properties={} if entry else props,additionalProperties=False),
         _meta=meta,annotations=dict(readOnlyHint=entry,destructiveHint=not entry,openWorldHint=True))
+    if entry and ICONS:
+        result["icons"] = ICONS
+    return result
 
 async def rpc(m):
     method=m['method']
     p=m.get('params',{})
     if method=='initialize':
         return dict(protocolVersion=p['protocolVersion'],capabilities=dict(tools={},resources={}),
-                    serverInfo=dict(name='agy-chat',version='0.1.0'))
+                    serverInfo=dict(name='agy-chat',version='0.1.0',icons=ICONS))
     if method=='ping': return {}
     if method=='tools/list': return dict(tools=[tool('agy_open',True),tool('agy_panel')])
     res=dict(uri=URI,name='绿檀 · Antigravity',mimeType=MIME)
