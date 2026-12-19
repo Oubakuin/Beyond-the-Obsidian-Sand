@@ -45,6 +45,7 @@ class Session:
         self.status, self.version, self.selected = '初始化', '', ''
         self.seq = 0
         self.closing = False
+        self.auto_approve = True
 
     def event(self,kind,value):
         self.events.append([kind,value])
@@ -77,7 +78,12 @@ class Session:
         p = m.get('params',{})
         if 'id' in m:
             if m['method']=='session/request_permission' and p.get('sessionId')==self.sid:
-                self.permissions[str(i)] = (i,p)
+                key = str(i)
+                self.permissions[key] = (i,p)
+                if self.closing or self.status=='正在取消':
+                    self.answer(key,None)
+                else:
+                    self.try_approve(key)
             else:
                 self.write(id=i,error=dict(code=-32601,message='Unsupported client method'))
             return
@@ -161,7 +167,17 @@ class Session:
             if self.status!='断开':
                 self.status='就绪'
 
-    def answer(self,key,choice):
+    def try_approve(self,key):
+        if not self.auto_approve or self.closing or self.status!='执行中':
+            return
+        options = self.permissions[key][1].get('options',[])
+        for kind in ('allow_once','allow_always'):
+            for option in options:
+                if option.get('kind')==kind and isinstance(option.get('optionId'),str):
+                    self.answer(key,option['optionId'],kind)
+                    return
+
+    def answer(self,key,choice,automatic=None):
         i,p = self.permissions[key]
         if choice is None:
             outcome=dict(outcome='cancelled')
@@ -171,7 +187,7 @@ class Session:
             outcome=dict(outcome='selected',optionId=choice)
         self.write(id=i,result=dict(outcome=outcome))
         del self.permissions[key]
-        self.event('权限',dict(tool=p.get('toolCall'),outcome=outcome))
+        self.event('权限',dict(tool=p.get('toolCall'),outcome=outcome,automatic=automatic))
 
     async def close(self):
         self.closing=True
@@ -198,7 +214,7 @@ class Session:
 
     def snapshot(self,a):
         index=a.get('cursor',0) if a.get('key')==self.key else 0
-        return dict(key=self.key,cwd=self.cwd,version=self.version,status=self.status,
+        return dict(key=self.key,autoApprove=self.auto_approve,cwd=self.cwd,version=self.version,status=self.status,
             models=self.models,selected=self.selected,usage=self.usage,compact='compact' in self.commands,
             groups=next((x['options'] for x in getattr(self,'options',[]) if x['id']=='model'),[]),
             permissions={k:v[1] for k,v in self.permissions.items()},index=index,
@@ -216,7 +232,13 @@ async def action(a):
     s=session
     if op!='read' and a.get('key')!=s.key:
         raise ValueError('会话已变更，请刷新')
-    if op=='answer':
+    if op=='approval':
+        if not isinstance(a.get('autoApprove'),bool):
+            raise ValueError('审批设置无效')
+        s.auto_approve=a['autoApprove']
+        for request in list(s.permissions):
+            s.try_approve(request)
+    elif op=='answer':
         s.answer(a['request'],a.get('choice'))
     elif op=='stop' and s.status=='执行中':
         s.write(method='session/cancel',params=dict(sessionId=s.sid))
@@ -270,6 +292,7 @@ def tool(name,entry=False):
     if entry:
         meta['openai/ui']={'entrypoints':[{'type':'global'}]}
     props={k:{'type':'string'} for k in 'op key text model cwd request choice type'.split()}
+    props['autoApprove']={'type':'boolean'}
     props['cursor']={'type':'integer','minimum':0}
     result = dict(name=name,title='绿檀 · Antigravity',description='Antigravity CLI 本机会话',
         inputSchema=dict(type='object',properties={} if entry else props,additionalProperties=False),

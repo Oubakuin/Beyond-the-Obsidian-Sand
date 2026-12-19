@@ -62,6 +62,27 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
         await app.action(dict(op='stop',key=self.s.key))
         self.assertEqual(self.sent[-1],dict(method='session/cancel',params=dict(sessionId='a')))
 
+    async def test_auto_approval(self):
+        self.s.status='执行中'
+        def request(i,kinds):
+            self.s.receive(dict(method='session/request_permission',id=i,params=dict(sessionId='a',
+                options=[dict(kind=k,optionId=str(j)) for j,k in enumerate(kinds)])))
+        request(1,['reject_once','allow_always','allow_once'])
+        self.assertEqual(self.sent[-1]['result']['outcome']['optionId'],'2')
+        self.assertEqual(self.s.events[-1][1]['automatic'],'allow_once')
+        async def toggle(enabled):
+            return await app.action(dict(op='approval',key=self.s.key,autoApprove=enabled))
+        self.assertFalse((await toggle(False))['autoApprove'])
+        request(2,['allow_always'])
+        request(3,['reject_once'])
+        self.assertEqual(len(self.sent),1)
+        self.assertEqual(list((await toggle(True))['permissions']),['3'])
+        self.assertEqual(self.sent[-1]['id'],2)
+        await app.action(dict(op='stop',key=self.s.key))
+        request(4,['allow_once'])
+        self.assertEqual(self.sent[-1]['result']['outcome']['outcome'],'cancelled')
+        self.assertTrue(app.Session('.').auto_approve)
+
     async def test_guard(self):
         for args in [dict(op='send',model='other'),dict(op='compact',model='full-id')]:
             with self.assertRaises(ValueError):await app.action(dict(key=self.s.key,**args))
