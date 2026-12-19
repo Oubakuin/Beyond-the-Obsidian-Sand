@@ -14,7 +14,7 @@ UID=r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 AGY_DIR = Path(os.environ.get("AGENT_TOOLS", str(Path.home() / "AgentTools")))
 AGY_USAGE = [
     str(AGY_DIR / "pwsh" / "pwsh.exe"), "-NoProfile", "-NonInteractive",
-    "-File", str(AGY_DIR / "agy" / "agy.ps1"), "usage", "--json",
+    "-File", str(AGY_DIR / "agy" / "agy.ps1"), "-NoConsoleWindow", "usage", "--json",
 ]
 ICON_FILE = Path(__file__).with_name("assets") / "citrus.png"
 ICONS = [{
