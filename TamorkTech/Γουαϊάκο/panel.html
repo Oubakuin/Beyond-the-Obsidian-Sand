@@ -62,7 +62,8 @@ body{--row-gap:10px;gap:var(--row-gap);padding-top:calc(9px + var(--row-gap))}
 </style>
 <section class="conversation">
 
-<span id="status">正在连接 Codex…</span>
+<div class="row"><span class="grow" id="status">正在连接 Codex…</span>
+<label class="row" title="自动允许工具请求，包括文件修改和命令执行。优先允许一次，只有长期允许时会选择长期允许。新会话默认开启。"><input type="checkbox" id="autoApprove" disabled>自动审批</label></div>
 <div class="row"><select id="model" aria-label="模型"></select><select id="level" aria-label="思考强度"></select><button id="refresh">刷新模型</button></div>
 <div class="row"><label for="cwd">工作目录</label><input class="grow" id="cwd" readonly><button id="folder">选择</button></div>
 <div class="row"><button id="new">新建会话</button><button id="clear">清除对话</button><button id="compact">压缩上下文</button><span class="grow"></span><small id="usage"></small></div>
@@ -123,25 +124,56 @@ function markdown(n,s){
   }
  })
 }
+let processGroup=null,previousGroup=null
+function finishGroup(label){
+ if(processGroup){
+  processGroup.summary.textContent='执行过程 · '+processGroup.count+' 条记录 · '+label
+  previousGroup=processGroup
+  processGroup=null
+ }
+}
+function processRow(log,label){
+ if(!processGroup){
+  const root=node(log,'details','')
+  processGroup={root,summary:node(root,'summary',''),count:0}
+ }
+ const g=processGroup
+ g.summary.textContent='执行过程 · '+(++g.count)+' 条记录 · '+label
+ return g.root
+}
 function append([type,v]){
  const log=$('log')
  $('empty')?.remove()
+ if(last?.type==='回复'&&type!=='回复')markdown(last.n,last.s)
+ if(type==='错误')finishGroup('发生错误')
+ if(type==='你'){finishGroup('已结束');previousGroup=null}
  if(type==='回复'||type==='思考'){
   if(last?.type!==type){
    let root=log
-   if(type==='思考'){root=node(log,'details','');node(root,'summary',type)}
+   if(type==='思考'){root=node(processRow(log,'思考中'),'details','');node(root,'summary',type)}
+   else finishGroup('已完成')
    last={type,n:node(root,'article',''),s:''}
   }
   last.s+=v;last.n.textContent=last.s;return
  }
- if(last?.type==='回复')markdown(last.n,last.s)
  last=null
  if(type==='你')node(log,'article',v,'user')
- else if(type==='指定模型')node(log,'small','请求 · '+v)
+ else if(type==='指定模型')node(processRow(log,'准备中'),'small','请求 · '+v)
  else if(type==='错误')node(log,'article',v,'bad')
  else{
-  const d=node(log,'details','')
-  node(d,'summary',[type,v.title,v.status,v.stopReason].filter(Boolean).join(' · '))
+  if(type==='执行结果'&&!processGroup)processGroup=previousGroup
+  const failed=v.status==='failed'||v.stopReason==='refusal'
+  const title=v.title||v.tool?.title||''
+  let label=title?'执行中 · '+title.slice(0,75):'执行中'
+  if(type==='权限')label=v.automatic?'已自动审批':'已处理权限请求'
+  if(type==='执行结果')label=v.stopReason==='cancelled'?'已停止':v.stopReason==='end_turn'?'已完成':v.stopReason||'已结束'
+  if(failed){
+   label='执行失败'
+   node(log,'article',label+' · '+(title||v.stopReason||type),'bad')
+  }
+  const d=node(processRow(log,label),'details','')
+  node(d,'summary',[type,v.automatic?'自动审批':'',v.title,v.status,v.stopReason].filter(Boolean).join(' · '))
+  if(type==='执行结果'){finishGroup(label);previousGroup=null}
   node(d,'pre',JSON.stringify(v,null,2))
  }
 }
@@ -168,6 +200,8 @@ function models(d){
  levels()
 }
 function controls(){
+ $('autoApprove').disabled=busy||typeof state.autoApprove!=='boolean'
+ $('autoApprove').checked=state.autoApprove===true
  const ready=state.status==='就绪'&&!busy&&!Object.keys(state.permissions||{}).length
  for(const id of ['model','level','refresh','send','compact'])$(id).disabled=!ready
  $('send').disabled||=!state.models?.[choice]
@@ -180,7 +214,7 @@ function draw(d){
  const log=$('log'),bottom=log.scrollHeight-log.scrollTop-log.clientHeight<70
  if(key!==d.key){
   if(key){log.replaceChildren();$('text').value='';last=null;previous=''}
-  key=d.key;cursor=0
+  key=d.key;cursor=0;processGroup=null;previousGroup=null
  }
  state=d
  $('status').textContent='agy '+d.version+' · '+d.status
@@ -203,6 +237,7 @@ function fail(msg){$('error').textContent=msg}
 function schedule(ms){clearTimeout(timer);timer=setTimeout(()=>run('read'),ms)}
 async function run(op,args={}){
  if(busy){
+  if(op==='approval')controls()
   if(op!=='read')fail('正在读取状态，请稍后操作')
   return
  }
@@ -227,8 +262,9 @@ function insert(paths){
  const n=$('text');n.setRangeText(paths.join('\n')+'\n',n.selectionStart,n.selectionEnd,'end');n.focus()
 }
 function confirmReset(path){
- target=path;$('question').textContent='将清空当前对话并在 '+path+' 新建 CLI 会话。';$('confirm').hidden=false
+ target=path;$('question').textContent='将清空当前对话并在 '+path+' 新建 CLI 会话，自动审批将开启。';$('confirm').hidden=false
 }
+$('autoApprove').onchange=()=>run('approval',{autoApprove:$('autoApprove').checked})
 $('yes').onclick=()=>{$('confirm').hidden=true;run('reset',{cwd:target})}
 $('no').onclick=()=>$('confirm').hidden=true
 $('new').onclick=$('clear').onclick=()=>confirmReset(state.cwd)
