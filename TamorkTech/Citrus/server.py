@@ -39,25 +39,90 @@ def tool(name,entry=False):
     return result
 
 
+def _run_usage(out, err, timeout_ms=25000):
+    # Keep even descendants that allocate a new console off the interactive desktop.
+    import ctypes as ct
+    import msvcrt
+    import uuid
+    from ctypes import wintypes as w
+
+    class Startup(ct.Structure):
+        _fields_ = [
+            ("cb", w.DWORD), ("reserved", w.LPWSTR), ("desktop", w.LPWSTR),
+            ("title", w.LPWSTR), ("geometry", w.DWORD * 7), ("flags", w.DWORD),
+            ("show", w.WORD), ("reserved_size", w.WORD), ("reserved_data", w.LPVOID),
+            ("stdin", w.HANDLE), ("stdout", w.HANDLE), ("stderr", w.HANDLE),
+        ]
+
+    class Process(ct.Structure):
+        _fields_ = [("handle", w.HANDLE), ("thread", w.HANDLE),
+                    ("pid", w.DWORD), ("tid", w.DWORD)]
+
+    user = ct.WinDLL("user32", use_last_error=True)
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    user.CreateDesktopW.restype = w.HANDLE
+    user.CreateDesktopW.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPVOID, w.DWORD, w.DWORD, w.LPVOID]
+    user.CloseDesktop.argtypes = [w.HANDLE]
+    kernel.CreateProcessW.argtypes = [w.LPCWSTR, w.LPWSTR, w.LPVOID, w.LPVOID, w.BOOL,
+                                     w.DWORD, w.LPVOID, w.LPCWSTR, ct.POINTER(Startup),
+                                     ct.POINTER(Process)]
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+    kernel.GetExitCodeProcess.argtypes = [w.HANDLE, ct.POINTER(w.DWORD)]
+    kernel.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
+
+    name = "CitrusUsage_" + uuid.uuid4().hex
+    desktop = user.CreateDesktopW(name, None, None, 0, 0x0002, None)  # DESKTOP_CREATEWINDOW
+    if not desktop:
+        raise ct.WinError(ct.get_last_error())
+    proc = Process()
+    try:
+        with open(os.devnull, "rb") as null:
+            handles = [msvcrt.get_osfhandle(f.fileno()) for f in (null, out, err)]
+            info = Startup(cb=ct.sizeof(Startup), desktop=name, flags=0x101, show=0,
+                           stdin=handles[0], stdout=handles[1], stderr=handles[2])
+            command = ct.create_unicode_buffer(subprocess.list2cmdline(AGY_USAGE))
+            try:
+                for handle in handles:
+                    os.set_handle_inheritable(handle, True)
+                if not kernel.CreateProcessW(AGY_USAGE[0], command, None, None, True,
+                                             subprocess.CREATE_NO_WINDOW, None,
+                                             str(AGY_DIR / "agy"), ct.byref(info), ct.byref(proc)):
+                    raise ct.WinError(ct.get_last_error())
+            finally:
+                for handle in handles:
+                    os.set_handle_inheritable(handle, False)
+        status = kernel.WaitForSingleObject(proc.handle, timeout_ms)
+        if status == 258:  # WAIT_TIMEOUT
+            taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
+            try:
+                subprocess.run([str(taskkill), "/PID", str(proc.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=3, creationflags=subprocess.CREATE_NO_WINDOW)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            finally:
+                kernel.TerminateProcess(proc.handle, 1)
+            return None
+        code = w.DWORD()
+        if status or not kernel.GetExitCodeProcess(proc.handle, ct.byref(code)):
+            raise ct.WinError(ct.get_last_error())
+        return code.value
+    finally:
+        if proc.thread:
+            kernel.CloseHandle(proc.thread)
+        if proc.handle:
+            kernel.CloseHandle(proc.handle)
+        user.CloseDesktop(desktop)
+
+
 def antigravity_usage():
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         try:
-            with subprocess.Popen(AGY_USAGE, cwd=AGY_DIR / "agy", stdin=subprocess.DEVNULL,
-                                  stdout=out, stderr=err,
-                                  creationflags=subprocess.CREATE_NO_WINDOW) as process:
-                try:
-                    code = process.wait(timeout=25)
-                except subprocess.TimeoutExpired:
-                    taskkill = Path(os.environ["SystemRoot"]) / "System32" / "taskkill.exe"
-                    try:
-                        subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"],
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                       timeout=3, creationflags=subprocess.CREATE_NO_WINDOW)
-                    except (OSError, subprocess.TimeoutExpired):
-                        pass
-                    finally:
-                        process.kill()
-                    return {"error": "查询超时"}
+            code = _run_usage(out, err)
+            if code is None:
+                return {"error": "查询超时"}
+
         except OSError:
             return {"error": "无法启动 agy，请检查本机启动器"}
         out.seek(0)
