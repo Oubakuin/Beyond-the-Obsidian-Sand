@@ -9,7 +9,7 @@ import uuid
 
 ROOT = Path(os.environ.get("AGENT_TOOLS", str(Path.home() / "AgentTools")))
 CLI = [str(ROOT/'pwsh/pwsh.exe'), '-NoProfile', '-NonInteractive', '-File', str(ROOT/'agy/agy.ps1')]
-URI = 'ui://agy-chat/chat.html'
+URI = 'ui://Guaiac/chat.html'
 MIME = 'text/html;profile=mcp-app'
 PANEL = Path(__file__).with_name('panel.html')
 FLAGS = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -279,7 +279,7 @@ async def action(a):
             s.task=aio.create_task(s.turn(a['model'],text))
     return session.snapshot(a)
 
-ICON_FILE = Path(__file__).with_name("assets") / "gaiac.png"
+ICON_FILE = Path(__file__).with_name("assets") / "guaiac.png"
 ICONS = [{
     "src": "data:image/png;base64," + b64encode(ICON_FILE.read_bytes()).decode("ascii"),
     "mimeType": "image/png",
@@ -306,17 +306,17 @@ async def rpc(m):
     p=m.get('params',{})
     if method=='initialize':
         return dict(protocolVersion=p['protocolVersion'],capabilities=dict(tools={},resources={}),
-                    serverInfo=dict(name='agy-chat',version='0.1.0',icons=ICONS))
+                    serverInfo=dict(name='Guaiac',version='0.1.0',icons=ICONS))
     if method=='ping': return {}
-    if method=='tools/list': return dict(tools=[tool('agy_open',True),tool('agy_panel')])
+    if method=='tools/list': return dict(tools=[tool('Guaiac_open',True),tool('Guaiac_panel')])
     res=dict(uri=URI,name='绿檀 · Antigravity',mimeType=MIME)
     if method=='resources/list': return dict(resources=[res])
     if method=='resources/templates/list': return dict(resourceTemplates=[])
     if method=='resources/read' and p['uri']==URI:
         return dict(contents=[dict(res,text=PANEL.read_text('utf8'))])
-    if method=='tools/call' and p['name'] in ('agy_open','agy_panel'):
+    if method=='tools/call' and p['name'] in ('Guaiac_open','Guaiac_panel'):
         try:
-            data=await action({} if p['name']=='agy_open' else p.get('arguments',{}))
+            data=await action({} if p['name']=='Guaiac_open' else p.get('arguments',{}))
         except Exception as e:
             data=dict(error=str(e))
         return dict(content=[],structuredContent=data)

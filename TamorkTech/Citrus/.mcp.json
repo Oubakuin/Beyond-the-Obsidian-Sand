@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "capsule": {
+    "Citrus": {
       "command": "python",
       "args": [
         "-B",

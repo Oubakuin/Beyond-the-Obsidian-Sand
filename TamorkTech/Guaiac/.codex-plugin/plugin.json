@@ -1,0 +1,1 @@
+{"name":"Guaiac","version":"0.1.0","description":"通过本机 Antigravity CLI 直接对话","mcpServers":"./.mcp.json","interface":{"displayName":"绿檀 · Antigravity","shortDescription":"绿檀提供 Antigravity CLI 本地会话","logo":"./assets/guaiac.png","composerIcon":"./assets/guaiac.png"}}

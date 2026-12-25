@@ -244,7 +244,7 @@ async function run(op,args={}){
  busy=true;clearTimeout(timer)
  if(op!=='read'){fail('');controls()}
  try{
-  const r=await call('tools/call',{name:'agy_panel',arguments:{op,key,cursor,...args}})
+  const r=await call('tools/call',{name:'Guaiac_panel',arguments:{op,key,cursor,...args}})
   const d=r.structuredContent
   if(!d||d.error)throw Error(d?.error||r.content?.[0]?.text||'插件响应格式错误')
   if(d.paths){

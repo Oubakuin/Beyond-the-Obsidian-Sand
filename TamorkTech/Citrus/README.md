@@ -1,6 +1,6 @@
 # 紫柚 · 监控阀
 
-Codex MCP App 插件源码。
+Codex MCP App 插件源码。插件 ID 为 `Citrus`，中文显示名保持为「紫柚 · 监控阀」。
 
 运行需要 Python。安装时将 .mcp.json 中的 server.py 改为插件目录下 server.py 的绝对路径，并按需指定 Python 可执行文件。
 

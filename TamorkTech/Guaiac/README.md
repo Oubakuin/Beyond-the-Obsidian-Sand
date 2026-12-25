@@ -1,6 +1,6 @@
 # 绿檀 · Antigravity
 
-Codex MCP App 插件源码。
+Codex MCP App 插件源码。插件 ID 为 `Guaiac`，中文显示名保持为「绿檀 · Antigravity」。
 
 运行需要 Python。安装时将 .mcp.json 中的 server.py 改为插件目录下 server.py 的绝对路径，并按需指定 Python 可执行文件。
 

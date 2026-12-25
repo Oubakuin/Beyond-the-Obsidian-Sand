@@ -215,7 +215,7 @@ function refresh(){
  if(document.hidden||!ready)return
  if(pending){$('status').textContent='刷新超时 · 保留上次数据';pending=0;schedule(20000);return}
  if(agyRequest){schedule();return}
- pending=send('tools/call',{name:'capsule_read',arguments:{}})
+ pending=send('tools/call',{name:'Citrus_read',arguments:{}})
  schedule(15000)
 }
 $('reload').onclick=()=>{if(!pending)refresh()}
@@ -249,7 +249,7 @@ $('agy-query').onclick=()=>{
  if(!ready||agyRequest)return
  $('agy-query').disabled=true
  $('agy-status').textContent='查询中…'
- agyRequest=send('tools/call',{name:'capsule_antigravity_usage',arguments:{}})
+ agyRequest=send('tools/call',{name:'Citrus_antigravity_usage',arguments:{}})
  agyTimer=setTimeout(()=>finishAgy('查询超时'),35000)
 }
 function display(result){

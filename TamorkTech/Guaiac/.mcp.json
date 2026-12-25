@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "agy-chat": {
+    "Guaiac": {
       "command": "python",
       "args": [
         "-B",
