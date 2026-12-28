@@ -1,4 +1,5 @@
 import asyncio
+from base64 import b64encode
 import contextlib
 import json
 import os
@@ -14,6 +15,12 @@ TITLE = '青榆 · Dsh'
 URI = 'ui://Almr/chat.html'
 MIME = 'text/html;profile=mcp-app'
 PANEL = Path(__file__).with_name('panel.html')
+ICON_FILE = PANEL.parent / 'assets' / 'almr.png'
+ICONS = [{
+    'src': 'data:image/png;base64,' + b64encode(ICON_FILE.read_bytes()).decode('ascii'),
+    'mimeType': 'image/png',
+    'sizes': ['64x64'],
+}] if ICON_FILE.is_file() else []
 RUNTIME = PANEL.parent / 'runtime'
 DSH_BIN = RUNTIME / 'dsh' / 'node_modules' / '@deepseek-ai' / 'dsh' / 'lib' / 'bin.js'
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
@@ -619,16 +626,19 @@ def tool(name, entry=False):
     meta = {'ui': {'resourceUri': URI, 'visibility': ['app']}, 'ui/resourceUri': URI}
     if entry:
         meta['openai/ui'] = {'entrypoints': [{'type': 'global'}]}
-    return dict(name=name, title=TITLE, description='DeepSeek Harness 本地对话',
-                inputSchema={'type': 'object', 'properties': {} if entry else props, 'additionalProperties': False},
-                _meta=meta, annotations={'readOnlyHint': entry, 'openWorldHint': True})
+    result = dict(name=name, title=TITLE, description='DeepSeek Harness 本地对话',
+                  inputSchema={'type': 'object', 'properties': {} if entry else props, 'additionalProperties': False},
+                  _meta=meta, annotations={'readOnlyHint': entry, 'openWorldHint': True})
+    if entry and ICONS:
+        result['icons'] = ICONS
+    return result
 
 
 async def rpc(method, params):
     resource = dict(uri=URI, name=TITLE, mimeType=MIME)
     if method == 'initialize':
         return dict(protocolVersion=params['protocolVersion'], capabilities={'tools': {}, 'resources': {}},
-                    serverInfo={'name': 'Almr', 'version': '0.1.0'})
+                    serverInfo={'name': 'Almr', 'version': '0.1.0', 'icons': ICONS})
     if method == 'ping':
         return {}
     if method == 'resources/list':
@@ -669,4 +679,3 @@ async def main():
 
 if __name__ == '__main__':
     asyncio.run(main())
-
