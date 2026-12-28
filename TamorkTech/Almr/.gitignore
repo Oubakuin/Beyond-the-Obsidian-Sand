@@ -1,0 +1,4 @@
+plugins/Almr/runtime/dsh/node_modules/
+plugins/Almr/runtime/node/
+plugins/Almr/runtime/python/
+**/__pycache__/

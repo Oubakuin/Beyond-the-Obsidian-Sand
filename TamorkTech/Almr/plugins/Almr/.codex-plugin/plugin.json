@@ -1,0 +1,1 @@
+{"name":"Almr","version":"0.1.0","description":"在 Codex 中运行本机 DeepSeek Harness 会话","mcpServers":"./.mcp.json","interface":{"displayName":"青榆 · Dsh","shortDescription":"DeepSeek Harness 本地对话","logo":"./assets/almr.png","composerIcon":"./assets/almr.png"}}

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青榆 · Dsh</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(#fbfcff,#243049);--bg:light-dark(#f5f8ff,#192234);--side:light-dark(#e6efff,#202c45);--ink:light-dark(#283654,#e8efff);--line:light-dark(#ccd9ef,#3e5276);--muted:light-dark(#536785,#aebfdd);--soft:light-dark(#dce8ff,#344a72);--accent:light-dark(#3e5e9a,#afc9ff);--on:light-dark(#fff,#1b2c4e);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}html{overflow:hidden;background:var(--bg);--host-bottom:0px;--native-reserve:0px;--bottom:24px}
+body{margin:0;color:var(--ink);background:var(--bg);height:calc(100dvh - var(--native-reserve));padding-bottom:max(var(--bottom),calc(var(--host-bottom) - 74px),env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:6px 10px;min-width:0;max-width:100%}button,summary{cursor:pointer}button:hover{background:var(--soft)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}input[type=checkbox]{accent-color:var(--accent)}option{background:var(--paper);color:var(--ink)}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+small,summary,#status,#usage,label{color:var(--muted);font-size:12px;font-weight:400}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.grow{flex:1;min-width:0}[hidden]{display:none!important}
+#historyPane{background:var(--side);border-right:1px solid var(--line);padding:22px 12px 12px;display:flex;flex-direction:column;gap:12px;min-height:0;grid-row:1}
+.brand{display:flex;align-items:center;gap:8px;font-weight:500;padding:0 7px;color:var(--accent)}.brand svg{width:22px;height:22px}
+#historyPane .row{justify-content:space-between}#historyPane h2{font-size:13px;font-weight:500;margin:0}#new{text-align:left}#search,#scope{width:100%;font-size:12px}#historyList{overflow:auto;min-height:0;flex:1}.history-item{display:block;width:100%;text-align:left;background:transparent;border:0;padding:10px;margin:0 0 5px;border-radius:8px}.history-item[aria-current=true]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}.history-item span{display:block;overflow-wrap:anywhere;font-size:12px}.history-item small{display:block;font-size:10px;margin-top:4px}.history-note{font-size:11px;color:var(--muted);overflow-wrap:anywhere}#historyRefresh{padding:2px 7px;font-size:11px}
+.chat{min-width:0;min-height:0;display:flex;flex-direction:column;padding:19px 20px 0;gap:10px}.conversation{display:flex;flex:1;min-height:0;flex-direction:column;gap:10px;overflow:auto}.conversation>*{flex-shrink:0}header.row{padding-bottom:12px;border-bottom:1px solid var(--line)}#model{max-width:40%}#cwd{font-size:12px;background:transparent;border:0;padding:3px;cursor:text}#folder{font-size:12px;padding:3px 8px}#status{margin-left:auto}#sessionMenu{position:relative}#sessionMenu>summary{border:1px solid var(--line);padding:5px 9px;border-radius:9px;color:var(--ink);list-style:none}#sessionMenu .menu{position:absolute;z-index:8;right:0;top:38px;width:182px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 6px 20px #0002;display:grid;gap:6px}#sessionMenu button{text-align:left}#delete,.bad,#error{color:light-dark(#a13d37,#f3a49c)}#confirm{text-align:right;padding:12px;border:1px solid var(--line);background:var(--paper);border-radius:10px;font-size:12px}#confirm .row{margin-top:8px;justify-content:flex-end}
+#log{flex:1;min-height:96px;overflow:auto;padding:18px 4px;overflow-wrap:anywhere}article{white-space:pre-wrap;margin:6px 0 14px;max-width:850px}.user{background:var(--soft);padding:10px 15px;border-radius:15px 15px 3px 15px;width:fit-content;margin-left:auto;max-width:88%}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);padding:12px;border-radius:10px;font-size:13px}code{background:var(--side);padding:2px 4px}details{margin:5px 0}#empty{text-align:center;color:var(--muted);margin:8vh auto}#permissions,#error{max-height:28vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}#permissions section{padding:10px;border:1px solid var(--line);border-radius:10px}#permissions button{margin:4px}
+footer{flex-shrink:0;border:1px solid var(--line);border-radius:17px;background:var(--paper);padding:10px 10px 16px}textarea{display:block;width:100%;border:0;background:transparent;resize:none;field-sizing:content;min-height:calc(3lh + 10px);max-height:30vh;overflow:auto;padding:5px 4px}footer .row{height:44px;margin-top:20px;flex-wrap:nowrap}footer .row button{height:36px;white-space:nowrap}footer #files,footer #dir{width:34px;padding:0;display:grid;place-items:center}footer #files span,footer #dir span{display:none}#send,#stop{background:var(--accent);color:var(--on);border:0;padding:6px 13px}#contextTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#usage{font-size:12px;white-space:nowrap}#historyToggle{display:none}
+@media(min-width:1200px){#historyClose{display:none}}
+@media(max-width:1199px){body{grid-template-columns:minmax(0,1fr)}#historyPane{display:none}#historyPane.open{display:flex;position:absolute;inset:0 auto 0 0;width:230px;z-index:15;box-shadow:8px 0 25px #0002}#historyToggle{display:block}.chat{padding-inline:14px}}
+@media(min-width:738px) and (max-width:820px){.chat{padding-inline:6px}footer{padding-inline:6px}footer .row{gap:4px}}
+@media(max-width:737px){html{--native-reserve:max(100px,var(--host-bottom));--bottom:10px}.chat{padding:18px 10px 0}#model{max-width:55%}#status{margin-left:0}textarea{max-height:22vh}#cwd{flex-basis:70%}}
+@media(max-height:600px){.chat{gap:5px}.conversation{gap:5px}#log{padding-block:6px}textarea{min-height:calc(2lh + 10px);max-height:22vh}}
+
+.chat{overflow:hidden}.row{row-gap:5px}header .brand{min-height:30px}
+#log{min-height:0}#status{margin-left:auto;font-size:12px}#sessionMenu .menu{width:max-content;max-width:calc(100vw - 30px)}
+footer .row{margin-top:8px}textarea{min-height:3lh}#refs{display:flex;gap:5px;flex-wrap:wrap;max-height:72px;overflow:auto}
+#refs button{font-size:11px;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#setup{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+#setup p{margin:0 0 8px}#permissions:empty,#error:empty{display:none}
+#permissions section{background:var(--paper)}#permissions p{margin:0}
+#workingBrand{display:none}#historyPane .brand{padding-inline:0}#historyPane .row{justify-content:flex-start}#historyPane h2{flex:1}
+#historyToggle[aria-expanded=true]{background:var(--soft)}
+#autoApproveLabel{gap:5px;white-space:nowrap}
+#autoApproveLabel input{margin:0}
+.history-row{display:flex;align-items:center;gap:3px;margin-bottom:5px;border-radius:8px}
+.history-row:hover,.history-row:focus-within{background:var(--soft)}
+.history-row .history-item{flex:1;min-width:0;margin:0}
+.history-delete{flex-shrink:0;padding:3px 6px;margin-right:3px;line-height:1.25}
+@media(max-width:1199px){#workingBrand{display:inline-flex}}
+@media(max-width:560px){.chat{padding:10px 8px 0}header.row{padding-bottom:6px}#workingBrand{font-size:14px;padding-inline:0}#model{max-width:62%}#level{max-width:34%}#status{margin-left:0}#cwd{flex-basis:45%}}
+@media(max-height:600px){textarea{min-height:2lh}}
+@media(max-height:440px){#empty{margin:5px auto}footer{padding:5px 8px 7px}footer .row{height:36px;margin-top:4px}}
+</style>
+<aside id="historyPane" aria-label="历史会话">
+<div class="brand">青榆 · Dsh</div>
+<div class="row"><h2>历史会话</h2><button id="historyRefresh">刷新</button><button id="historyClose" aria-label="收起历史栏">×</button></div>
+<button id="new">＋ 新建对话</button>
+<select id="scope" aria-label="历史范围"><option value="cwd">当前工作目录</option><option value="all">全部工作目录</option></select>
+<label class="row"><input id="showAuxiliary" type="checkbox">显示空白和测试记录</label>
+<div id="historyList"></div>
+<button id="historyMore" hidden>加载更多</button>
+<div id="historyStatus" class="history-note" role="status">连接后加载历史</div>
+</aside>
+<section class="chat">
+<section class="conversation">
+<header class="row">
+<button id="historyToggle" aria-controls="historyPane" aria-expanded="false">历史</button>
+<span class="brand" id="workingBrand">青榆 · Dsh</span>
+<select id="model" aria-label="模型" hidden></select>
+<select id="level" aria-label="思考强度" hidden></select>
+<button id="refreshModels" hidden>刷新模型</button>
+<button id="newChat">新建对话</button>
+<span id="status" role="status">正在连接 Codex…</span>
+<div id="contextTools"><small id="usage" aria-label="上下文用量"></small><button id="compact">压缩上下文</button></div>
+<details id="sessionMenu"><summary>会话 ···</summary><div class="menu">
+<button id="delete">彻底删除对话</button>
+<button id="settings">配置 API Key</button><button id="closeSettings" hidden>关闭官方设置</button>
+<button id="probe">检查连接</button><button id="detect">重新检测</button>
+</div></details>
+</header>
+<div class="row"><label for="cwd">工作目录</label><input class="grow" id="cwd" readonly><button id="folder">选择</button>
+<label class="row" id="autoApproveLabel" title="本次对话自动允许工具操作，包括执行命令和修改文件"><input id="autoApprove" type="checkbox" disabled>自动审批</label>
+</div>
+<section id="setup" hidden>
+<p id="setupText"></p>
+<div class="row"><button id="setupSettings">配置 API Key</button><button id="setupProbe">检查连接</button>
+<button id="setupDetect">重新检测</button><button id="install">官方安装说明</button></div>
+</section>
+<div id="confirm" role="dialog" aria-labelledby="question" hidden><span id="question"></span><div class="row"><button id="yes">确认</button><button id="no">取消</button></div></div>
+<main id="log" aria-label="对话"><div id="empty">发送消息以开始对话</div></main>
+<div id="permissions" aria-live="polite"></div><div id="error" role="alert"></div>
+</section>
+<footer>
+<div id="refs" aria-label="文件引用"></div>
+<textarea id="text" rows="2" aria-label="消息" placeholder="输入消息，Enter 发送，Shift + Enter 换行"></textarea>
+<div class="row">
+<button id="files" title="引用文件" aria-label="引用文件"><svg viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5 M9 14h6 M12 11v6"/></svg></button>
+<span class="grow"></span><button id="stop" hidden>停止</button><button id="send" disabled>发送</button>
+</div>
+</footer>
+</section>
+<script>
+const $=id=>document.getElementById(id), pending=new Map()
+let origin='',seq=0,key='',cursor=0,state={},timer,busy=false,calling=false
+let last=null,processGroup=null,files=[],submission=null,localError='',confirmAction=null, permissionToken=''
+let historyKey='',historyToken=''
+function call(method,params,notify=false){
+ const msg={jsonrpc:'2.0',method,params}
+ if(notify){parent.postMessage(msg,origin||'*');return}
+ msg.id=++seq
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>{pending.delete(msg.id);reject(Error('宿主未响应 '+method+'，请检查状态，避免重复发送'))},60000)
+  pending.set(msg.id,m=>{clearTimeout(timeout);m.error?reject(Error(m.error.message)):resolve(m.result)})
+  parent.postMessage(msg,origin||'*')
+ })
+}
+window.addEventListener('message',({source,origin:o,data:m})=>{
+ if(source!==parent||m?.jsonrpc!=='2.0'||(origin&&origin!==o))return
+ const context=m.result?.hostContext||(m.method==='ui/notifications/host-context-changed'?m.params:null)
+ const theme=context?.theme
+ const bottom=context?.safeAreaInsets?.bottom??context?.safeArea?.insets?.bottom
+ if(Number.isFinite(bottom)&&bottom>=0)document.documentElement.style.setProperty('--host-bottom',bottom+'px')
+ if(['light','dark'].includes(theme))document.documentElement.style.colorScheme=theme
+ if(pending.has(m.id)&&!m.method){
+  if(!origin&&o!=='null')origin=o
+  pending.get(m.id)(m);pending.delete(m.id)
+ }
+})
+function node(root,tag,text,cls=''){
+ const n=document.createElement(tag);n.className=cls;n.textContent=text;root.append(n);return n
+}
+function markdown(n,s){
+ n.replaceChildren()
+ s.split(/^\x60\x60\x60[^\n]*\n?/gm).forEach((part,i)=>{
+  if(i%2){
+   const box=node(n,'pre','')
+   node(box,'button','复制代码').onclick=async e=>{
+    try{await navigator.clipboard.writeText(part);e.target.textContent='已复制'}catch{fail('宿主不允许访问剪贴板，请选中复制')}
+   }
+   node(box,'div',part)
+  }else for(const t of part.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60|^#{1,6} .+$)/gm)){
+   if(t.startsWith('**')&&t.endsWith('**'))node(n,'strong',t.slice(2,-2))
+   else if(t.startsWith('\x60')&&t.endsWith('\x60'))node(n,'code',t.slice(1,-1))
+   else if(/^#+ /.test(t))node(n,'strong',t.replace(/^#+ /,''))
+   else n.append(t)
+  }
+ })
+}
+function fail(message){localError=message; $('error').textContent=message || state.error || ''}
+function finishReply(){
+ if(last?.kind==='回复')markdown(last.node,last.text)
+ last=null
+}
+function append([kind,value]){
+ $('empty')?.remove()
+ const log=$('log')
+ if(kind==='回复'||kind==='思考'){
+  if(last?.kind!==kind){
+   finishReply()
+   let root=log
+   if(kind==='思考'){
+    root=node(log,'details','')
+    node(root,'summary','思考过程')
+   }
+   last={kind,node:node(root,'article',''),text:''}
+  }
+  last.text+=value
+  last.node.textContent=last.text
+  return
+ }
+ finishReply()
+ if(kind==='你'){
+  processGroup=null
+  node(log,'article',value,'user')
+ }else if(kind==='工具'){
+  if(!processGroup){
+   processGroup=node(log,'details','')
+   node(processGroup,'summary','工具活动')
+  }
+  node(processGroup,'div',[value.title,value.status].filter(Boolean).join(' · ')||'工具更新')
+ }else if(kind==='执行结果'){
+  if(value.stopReason==='cancelled')node(log,'small','已停止')
+  processGroup=null
+ }else if(kind==='提示'){
+  node(log,'p',value,'history-note')
+ }
+}
+function selector(id,option){
+ const el=$(id), token=JSON.stringify(option||null)
+ if(el.dataset.state!==token){
+  el.replaceChildren()
+  if(option){
+   const groups=new Map()
+   for(const item of option.choices){
+    if(item.group&&!groups.has(item.group)){
+     const group=document.createElement('optgroup')
+     group.label=item.group
+     groups.set(item.group,group)
+     el.append(group)
+    }
+    ;(groups.get(item.group)||el).append(new Option(item.name,item.value))
+   }
+   el.value=option.value
+  }
+  el.dataset.state=token
+ }
+ el.hidden=!option?.choices.length
+}
+function showFiles(){
+ $('refs').replaceChildren()
+ files.forEach(path=>{
+  const name=path.split(/[\\/]/).at(-1)
+  const button=node($('refs'),'button',name+' ×')
+  button.title=path
+  button.setAttribute('aria-label','移除 '+name)
+  button.onclick=()=>{files=files.filter(p=>p!==path);showFiles();controls()}
+ })
+}
+function toggleHistory(open){
+ $('historyPane').classList.toggle('open',open)
+ $('historyToggle').setAttribute('aria-expanded',String(open))
+}
+function history(more=false){return run('history',{scope:$('scope').value,more})}
+function renderHistory(){
+ const rows=state.history||[]
+ const showAuxiliary=$('showAuxiliary').checked
+ const visible=rows.filter(item=>showAuxiliary||!['empty','probe'].includes(item.kind))
+ const token=JSON.stringify([rows,showAuxiliary,state.historyMore,state.canList,state.canResume,state.canDelete,state.status,historyKey===key])
+ if(token==historyToken)return
+ historyToken=token
+ const list=$('historyList')
+ list.replaceChildren()
+ for(const item of visible){
+  const row=node(list,'div','','history-row')
+  const button=node(row,'button','','history-item')
+  button.title=item.cwd+'\n'+item.sessionId
+  const folder=item.cwd.split(/[\\/]/).filter(Boolean).at(-1)||item.cwd
+  node(button,'span',item.kind==='empty'?'空白对话':item.kind==='probe'?'连接测试':item.title||folder)
+  const date=item.updatedAt&&new Date(item.updatedAt)
+  node(button,'small',date&&!isNaN(date)?date.toLocaleString():item.sessionId.replace(/^session-/,'').slice(0,8))
+  button.onclick=()=>{toggleHistory(false);run('resume',{sessionId:item.sessionId})}
+  if(state.canDelete){
+   const remove=node(row,'button','×','history-delete')
+   remove.title='彻底删除这条对话'
+   remove.setAttribute('aria-label',remove.title+' '+item.sessionId)
+   remove.onclick=()=>askDelete(item.sessionId)
+  }
+ }
+ $('historyMore').hidden=!state.historyMore
+ $('historyStatus').textContent=!state.canList?(state.status==='就绪'?'当前 Dsh 版本不支持历史列表':'连接后加载历史'):
+  visible.length?visible.length+' 条记录':rows.length?'这一页没有对话记录':historyKey===key?'没有历史会话':'正在读取历史…'
+}
+function controls(){
+ const ready=state.status==='就绪', idle=ready||['缺少 dsh','断开'].includes(state.status)
+ const active=['执行中','正在检查','正在停止'].includes(state.status)
+ for(const id of ['new','newChat','folder','detect','setupDetect'])$(id).disabled=busy||!idle
+ for(const id of ['model','level','probe','setupProbe','refreshModels'])$(id).disabled=busy||!ready
+ for(const id of ['historyRefresh','scope','historyMore'])$(id).disabled=busy||!ready||!state.canList
+ for(const button of $('historyList').querySelectorAll('.history-item'))button.disabled=busy||!ready||!state.canResume
+ for(const button of $('historyList').querySelectorAll('.history-delete'))button.disabled=busy||!ready
+ $('compact').disabled=busy||!ready||!state.canCompact
+ $('delete').disabled=busy||!ready||!state.canDelete||!state.sessionId
+ $('compact').title=state.canCompact?'调用 Dsh 压缩当前对话':'当前启动方式未提供上下文压缩'
+ $('delete').title=state.canDelete?'永久删除当前对话':'当前启动方式或存储未提供彻底删除'
+ $('autoApprove').disabled=busy||!ready
+ $('autoApprove').checked=state.autoApprove===true
+ for(const id of ['settings','setupSettings'])$(id).disabled=busy||!idle||!state.launcher||state.settingsStarting
+ $('closeSettings').hidden=!state.settingsOpen
+ $('closeSettings').disabled=busy
+ $('setupSettings').hidden=$('setupProbe').hidden=!state.launcher
+ $('setupDetect').hidden=$('install').hidden=Boolean(state.launcher)
+ $('files').disabled=busy||!ready||!state.files
+ $('send').hidden=active
+ $('send').disabled=busy||!ready||(!$('text').value.trim()&&!files.length)
+ $('stop').hidden=!active
+ $('stop').disabled=busy||!state.canStop
+}
+function draw(d){
+ const log=$('log'),bottom=log.scrollHeight-log.scrollTop-log.clientHeight<70
+ if(key!==d.key){
+  log.replaceChildren()
+  node(log,'div',d.resumed?'会话已恢复，可以继续对话。旧消息由 Dsh 保留。':'发送消息以开始对话').id='empty'
+  key=d.key;cursor=0;last=null;processGroup=null;submission=null
+ }
+ state=d
+ $('status').textContent=d.settingsStarting?'正在打开官方设置…':d.status==='就绪'?d.connection:d.status
+ $('cwd').value=$('cwd').title=d.cwd
+ $('usage').textContent=d.usage?.size?d.usage.used?.toLocaleString()+' / '+d.usage.size.toLocaleString():''
+ $('setup').hidden=!['缺少 dsh','需要 API Key','模型验证失败'].includes(d.status)&&!['需要 API Key','模型验证失败'].includes(d.connection)
+ $('setupText').textContent=d.status==='缺少 dsh'?'需要安装 DeepSeek Harness。':'在官方设置的「模型」页保存 API Key，然后返回检查连接。'
+ selector('model',d.options?.model)
+ selector('level',d.options?.reasoning_effort)
+ $('refreshModels').hidden=!d.options?.model
+ renderHistory()
+ if(cursor===d.index){d.events.forEach(append);cursor+=d.events.length}
+ if(d.status==='就绪'&&d.events.length<100)finishReply()
+ if(bottom)log.scrollTop=log.scrollHeight
+ if(submission&&d.turn?.id===submission.id&&d.turn.result!=='pending'){
+  if(d.turn.result==='sent'){
+   if($('text').value===submission.text)$('text').value=''
+   if(JSON.stringify(files)===JSON.stringify(submission.files)){files=[];showFiles()}
+  }
+  submission=null
+ }
+ const token=JSON.stringify(d.permissions)
+ if(permissionToken!==token){
+  permissionToken=token
+  $('permissions').replaceChildren()
+  for(const [request,p] of Object.entries(d.permissions)){
+   const box=node($('permissions'),'section','')
+   node(box,'p','等待审批 · '+(p.tool.title||'工具操作'))
+   if(p.tool.rawInput||p.tool.locations)node(box,'pre',JSON.stringify(p.tool.rawInput||p.tool.locations,null,2))
+   for(const option of p.options)node(box,'button',option.name).onclick=()=>run('answer',{request,choice:option.optionId})
+   node(box,'button','取消请求').onclick=()=>run('answer',{request})
+  }
+ }
+ fail(localError)
+ controls()
+}
+function schedule(ms){clearTimeout(timer);timer=setTimeout(()=>run('read'),ms)}
+async function run(op,args={}){
+ if(calling){
+  if(op!=='read')setTimeout(()=>run(op,args),100)
+  return
+ }
+ calling=true;busy=op!=='read';clearTimeout(timer)
+ if(busy){fail('');controls()}
+ try{
+  const result=await call('tools/call',{name:'Almr_panel',arguments:{op,key,cursor,...args}})
+  const d=result?.structuredContent
+  if(!d||!d.key&&!d.paths)throw Error(d?.error||'插件响应格式错误。')
+  if(d.paths){
+   if(!d.paths.length)return
+   if(args.kind==='cwd')confirmReset(d.paths[0])
+   else{files=[...new Set([...files,...d.paths])].slice(0,20);showFiles()}
+  }else draw(d)
+ }catch(error){
+  if(op==='send')submission=null
+  if(op==='config'){$('model').dataset.state='';$('level').dataset.state=''}
+  fail(error.message)
+ }finally{
+  calling=busy=false;controls()
+  if(state.status==='就绪'&&state.canList&&historyKey!==key){
+   historyKey=key
+   setTimeout(()=>history(),0)
+  }else schedule(state.events?.length===100?20:document.hidden?4000:state.canStop?300:state.status==='初始化'?500:1300)
+ }
+}
+function ask(message,label,action){
+ $('question').textContent=message
+ $('yes').textContent=label
+ $('confirm').hidden=false
+ $('no').focus()
+ confirmAction=action
+}
+function confirmReset(cwd){
+ ask('在 '+cwd+' 新建对话？','新建对话',()=>run('reset',{cwd}))
+}
+$('yes').onclick=()=>{$('confirm').hidden=true;confirmAction?.();confirmAction=null}
+$('no').onclick=()=>{$('confirm').hidden=true;confirmAction=null}
+$('new').onclick=$('newChat').onclick=()=>{toggleHistory(false);$('sessionMenu').open=false;confirmReset(state.cwd)}
+$('autoApprove').onchange=()=>run('approval',{autoApprove:$('autoApprove').checked})
+$('compact').onclick=()=>run('compact')
+function askDelete(sessionId){
+ toggleHistory(false)
+ $('sessionMenu').open=false
+ const shortId=sessionId.replace(/^session-/,'').slice(0,8)
+ ask('彻底删除对话 '+shortId+' 及由它创建的子会话？此操作无法撤销。','彻底删除',()=>run('delete',{sessionId,confirmSessionId:sessionId}))
+}
+$('delete').onclick=()=>askDelete(state.sessionId)
+$('historyToggle').onclick=()=>toggleHistory(!$('historyPane').classList.contains('open'))
+$('historyClose').onclick=()=>{toggleHistory(false);$('historyToggle').focus()}
+$('historyRefresh').onclick=$('scope').onchange=()=>history()
+$('showAuxiliary').onchange=()=>{renderHistory();controls()}
+$('historyMore').onclick=()=>history(true)
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&$('historyPane').classList.contains('open'))$('historyClose').click()
+})
+$('folder').onclick=()=>run('pick',{kind:'cwd'})
+$('files').onclick=()=>run('pick',{kind:'files'})
+$('text').oninput=controls
+$('send').onclick=()=>{
+ if(submission||$('send').disabled)return
+ submission={id:Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16)).join('-'),text:$('text').value,files:[...files]}
+ run('send',{turnId:submission.id,text:submission.text,files:submission.files})
+}
+$('text').onkeydown=event=>{
+ if(!event.isComposing&&event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('send').click()}
+}
+$('model').onchange=()=>run('config',{configId:'model',value:$('model').value})
+$('level').onchange=()=>run('config',{configId:'reasoning_effort',value:$('level').value})
+for(const [id,op] of Object.entries({settings:'settings',setupSettings:'settings',detect:'detect',setupDetect:'detect',probe:'probe',setupProbe:'probe',stop:'stop',closeSettings:'closeSettings',refreshModels:'refreshModels'})){
+ $(id).onclick=()=>{$('sessionMenu').open=false;run(op)}
+}
+$('install').onclick=async()=>{
+ try{await call('ui/open-link',{url:'https://github.com/deepseek-ai/deepseek-harness#run'})}
+ catch{fail('官方安装说明见 GitHub 的 deepseek-ai/deepseek-harness 仓库。')}
+}
+controls()
+call('ui/initialize',{appInfo:{name:'青榆 · Dsh',version:'0.1.0'},appCapabilities:{},protocolVersion:'2025-11-21'}).then(()=>{
+ call('ui/notifications/initialized',{},true)
+ document.addEventListener('visibilitychange',()=>schedule(10))
+ run('read')
+}).catch(error=>fail(error.message))
+</script></html>
+

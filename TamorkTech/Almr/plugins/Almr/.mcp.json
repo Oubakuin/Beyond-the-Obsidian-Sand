@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "Almr": {
+      "command": "python",
+      "cwd": ".",
+      "args": ["-I", "-B", "-X", "utf8", "server.py"]
+    }
+  }
+}

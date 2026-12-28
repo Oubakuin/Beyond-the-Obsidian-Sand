@@ -1,36 +1,30 @@
-# Almr 插件设计草案 v0.1
+# 青榆 · Dsh（Almr）
 
-Almr（暂名）是规划中的独立 Codex MCP App，用于在 Codex 面板中运行 DeepSeek Harness（`dsh`）会话。它与 [Guaiac](../Guaiac/) 并列安装。两个插件采用一致的对话布局，各自管理 CLI 启动、配置和会话状态。
+青榆 · Dsh 是独立的 Codex MCP App，使用本机 DeepSeek Harness 的 ACP 会话。面板沿用绿檀（Guaiac）的对话与输入区布局，可与绿檀一起安装。
 
-## 首次使用
+1. 在 Codex 打开「青榆 · Dsh」。首次加载时，面板会检测启动器并创建 ACP 会话。
+2. 从右上角「设置」选择「配置 API Key」。浏览器将打开 DeepSeek Harness 的本地 Web 界面。在「设置 → 模型」保存 DeepSeek API Key。
+3. 回到面板点「检查连接」。探测会在同一 ACP 进程中用独立会话发送一条简短消息，使用面板当前选择的模型和思考强度，可能产生少量 API 费用。收到模型回复后显示「模型已连接」。
+4. 选择工作目录后即可对话。Enter 发送，Shift + Enter 换行。文件以 ACP 文件引用传递，取决于 dsh 是否能访问对应路径。工具审批默认手动处理。勾选工作目录旁的「自动审批」后，本次对话的工具请求会自动批准一次，包括执行命令和修改文件。新建或恢复对话时，开关会复位。生成时，发送按钮原位切换为「停止」。
 
-1. 打开 Almr 后，面板检测本机的 dsh 启动器。若未找到，显示安装说明和「重新检测」按钮。
-2. 点击「配置 API Key」，打开 dsh 官方本地模型设置。用户在本机输入并保存密钥，密钥不进入 Codex 对话或插件日志。回到 Almr 后点击「检查连接」。
-3. 选择工作目录并发送第一条消息。面板持续显示当前目录。若认证失败，在错误提示旁提供「配置 API Key」，并保留未成功发送的输入。
-4. 后续可从右上角「设置」重新打开密钥配置入口。
+ACP 和官方 Web 进程使用同一个 `DSH_HOME`。凭据由 dsh 的官方设置管理。切换工作目录或重新检测时会重建会话，并关闭插件启动的官方设置。历史栏可按工作目录筛选和恢复 Dsh 的 ACP 会话。恢复时 Dsh 保留旧上下文，面板从下一条消息起显示。模型列表来自 Dsh，可在会话中点击「刷新模型」重新读取。
 
-## Almr 与 Guaiac 的界面
+顶栏提供「新建对话」和「压缩上下文」。「会话 ···」中的「彻底删除对话」需要确认，会用 Dsh 原生删除服务移除当前会话及其关联的子会话，再留在同目录的新对话中。压缩和彻底删除由本机 npm 版 Dsh 的原生服务提供，使用 `dsh.exe` 或 `dsh.cmd` 直连 ACP 时，这两个入口不可用。
 
-按页面下方持续显示 ChatGPT 输入框来设计。Guaiac 当前的底部按钮行与宿主输入框存在高度差。Almr 和 Guaiac 的优化目标都是在实际宿主页面中尽量减小这一垂直偏差，同时保持按钮可见、可点击。多行草稿和文件引用向上展开，为底部按钮保留空间。
+历史栏默认隐藏启动或切换时生成的空白对话，以及连接测试记录。勾选「显示空白和测试记录」可查看这些条目。点击历史条目右侧的「×」并确认，即可直接删除该条记录，当前对话会保留。新版连接检查会在测试结束后清理它创建的会话。
 
-| 区域 | 共同布局 | 插件差异 |
-| --- | --- | --- |
-| 顶栏 | 模型选择器放在顶部，工作目录和设置入口也在此处。长路径可展开查看 | Almr 显示 dsh 连接状态，Guaiac 显示自动审批状态 |
-| 对话区 | 优先展示正文，默认折叠工具执行详情。待审批请求直接显示在对话中 | 按各 CLI 实际提供的选项显示审批操作 |
-| 输入区 | 文件引用靠近输入框。生成时将「发送」原位切换为「停止」 | Almr 仅在当前会话支持文件引用时启用对应控件 |
-| 会话菜单 | 收纳新建会话和低频操作，窄面板优先保留正文和输入空间 | Guaiac 保留清除对话与压缩上下文，Almr 按 dsh 能力提供操作 |
+## 安装
 
-## 实现与待验证事项
+在 Windows 上准备 Python 3.11 或更新版本（含 Tkinter）及 Node.js。当前锁定的 `@deepseek-ai/dsh` 版本为 `0.4.0-rc.1`，要求 Node.js `^24.22.3` 或 `>=26.13.1`。在含有 `.agents/plugins/marketplace.json` 的 Almr 目录中运行以下命令。npm 会把 Dsh 和它的依赖装入插件的 `runtime/dsh/node_modules`。
 
-沿用 Guaiac 的插件清单、MCP 服务和 HTML 面板组织方式。Almr 优先评估 Agent Client Protocol（ACP），验证启动 dsh、创建会话、传递消息、接收增量输出和停止生成。两个面板先统一字体、间距、消息样式和控件位置，共用组件随各插件打包，以支持独立安装。
+```powershell
+npm ci --prefix .\plugins\Almr\runtime\dsh
+codex plugin marketplace add (Get-Location).Path
+codex plugin add Almr@Almr
+```
 
-优先验证密钥配置流程。先在官方 Web 设置中保存 Key，再以 Almr 拟使用的 ACP 配置发起一次最小模型请求。只有请求成功才显示「模型已连接」。ACP 能否读取 Web 设置保存的配置仍待实测；若配置按 profile 隔离，入口应指向 Almr 实际使用的 profile。[dsh 配置指南](https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/user/guide/index.zh.md) · [CLI 文档](https://github.com/deepseek-ai/deepseek-harness/blob/main/apps/cli/README.md)
+重新打开 Codex，在侧栏打开「青榆 · Dsh」。安装后的插件目录位于 Codex 配置目录下的 `plugins/cache/Almr/Almr/0.1.0`，可通过 [MCP 配置](plugins/Almr/.mcp.json) 查看启动入口。插件优先使用包内的 Dsh 和 Node.js，若没有内置 Node.js，则使用 PATH 上的 Node.js。使用已有 Dsh 安装时，可在 MCP 环境中用 `ALMR_DSH` 指定启动器的绝对路径，用 `ALMR_DSH_NODE` 指定运行 npm 版 Dsh 的 Node.js。直接使用 `dsh.exe` 或 `dsh.cmd` 时，部分依赖 npm 版的会话操作不可用。
 
-## 首版验收
+已有 Dsh 凭据或历史时，在 MCP 环境中把 `DSH_HOME` 指向原数据目录，供 ACP 和官方 Web 设置共用。`ALMR_CWD` 可指定面板的默认工作目录，缺省使用当前用户的主目录。仓库提供插件源码、图标和 npm 锁文件。
 
-- 首次使用者能找到密钥入口、选择目录并完成首轮对话。
-- 同一会话支持连续追问和增量显示。「停止」能中止实际生成，随后可以继续发送。
-- 密钥无效、启动器缺失或进程退出时，面板指出具体问题并提供恢复操作。
-- Guaiac 换用新布局后，模型选择、思考强度、审批、文件引用和上下文压缩仍可使用。
-- 两个插件均可单独安装。窄面板中，发送或停止按钮及待审批操作保持可见。
-- 在带有 ChatGPT 输入框的实际宿主页面中，用窄面板、多行草稿和文件引用检查按钮行的对齐和可点击性。
+[DeepSeek Harness CLI](https://github.com/deepseek-ai/deepseek-harness/blob/main/apps/cli/README.md) · [ACP 接口](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/acp/acp/README.md)
