@@ -101,6 +101,27 @@ def config_options(options):
     return result
 
 
+def tool_activity(update):
+    details = {key: str(update[key])[:300] for key in ('title', 'status', 'kind') if key in update}
+    if isinstance(update.get('toolCallId'), str):
+        details['toolCallId'] = update['toolCallId']
+    for key in ('rawInput', 'rawOutput', 'locations'):
+        if key in update:
+            value = update[key]
+            preview = json.dumps(value, ensure_ascii=False, indent=2)
+            details[key] = value if len(preview) <= 12000 else preview[:12000] + '\n…'
+    output = []
+    for item in update.get('content') or []:
+        if item.get('type') == 'content':
+            block = item.get('content', {})
+            if block.get('type') == 'text' and isinstance(block.get('text'), str):
+                output.append(block['text'][:12001])
+    if output:
+        text = '\n'.join(output)
+        details['output'] = text if len(text) <= 12000 else text[:12000] + '\n…'
+    return details
+
+
 async def terminate(proc):
     if proc.returncode is not None:
         return
@@ -216,7 +237,7 @@ class Session:
         elif kind in {'agent_message_chunk', 'agent_thought_chunk'} and content.get('type') == 'text':
             self.events.append(['回复' if kind == 'agent_message_chunk' else '思考', content.get('text', '')])
         elif kind in {'tool_call', 'tool_call_update'}:
-            self.events.append(['工具', {k: str(update[k])[:300] for k in ('title', 'status', 'kind') if k in update}])
+            self.events.append(['工具', tool_activity(update)])
 
     async def listen(self):
         reason = 'dsh 连接已关闭。'
@@ -328,7 +349,12 @@ class Session:
                 self.events.append(['执行结果', {'stopReason': stop}])
         except (UserError, OSError, KeyError) as error:
             tip, auth = self.diagnostic
-            self.error = tip or self.error or (str(error) if isinstance(error, UserError) else '模型请求中断。')
+            message = tip or self.error or (str(error) if isinstance(error, UserError) else '模型请求中断。')
+            if probe:
+                self.error = message
+            else:
+                self.events.append(['错误', message])
+                self.error = ''
             if self.status != '断开':
                 self.connection = '需要 API Key' if auth else ('模型验证失败' if probe else '请求失败')
             if turn:
@@ -679,3 +705,4 @@ async def main():
 
 if __name__ == '__main__':
     asyncio.run(main())
+

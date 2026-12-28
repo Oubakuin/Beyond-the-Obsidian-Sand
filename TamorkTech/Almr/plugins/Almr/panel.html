@@ -90,7 +90,8 @@ footer .row{margin-top:8px}textarea{min-height:3lh}#refs{display:flex;gap:5px;fl
 <script>
 const $=id=>document.getElementById(id), pending=new Map()
 let origin='',seq=0,key='',cursor=0,state={},timer,busy=false,calling=false
-let last=null,processGroup=null,files=[],submission=null,localError='',confirmAction=null, permissionToken=''
+let last=null,processGroup=null,errorGroup=null,files=[],submission=null,localError='',confirmAction=null, permissionToken=''
+const toolRows=new Map()
 let historyKey='',historyToken=''
 function call(method,params,notify=false){
  const msg={jsonrpc:'2.0',method,params}
@@ -139,6 +140,49 @@ function finishReply(){
  if(last?.kind==='回复')markdown(last.node,last.text)
  last=null
 }
+function processSummary(group,label){
+ group.summary.textContent='执行过程 · '+(group.root.childElementCount-1)+' 条记录 · '+label
+}
+function finishProcess(label){
+ if(!processGroup)return
+ processSummary(processGroup,label)
+ processGroup=null
+}
+function executionError(detail){
+ if(!errorGroup){
+  const root=node($('log'),'details','','execution-errors')
+  errorGroup={root,summary:node(root,'summary','','bad'),count:0}
+ }
+ errorGroup.summary.textContent='执行错误 · '+(++errorGroup.count)+' 次'
+ if(typeof detail==='string')node(errorGroup.root,'article',detail,'bad')
+ else errorGroup.root.append(detail)
+}
+function toolActivity(value){
+ const id=value.toolCallId
+ let row=toolRows.get(id)
+ if(!row){
+  if(!processGroup){
+   const root=node($('log'),'details','')
+   processGroup={root,summary:node(root,'summary','')}
+  }
+  const root=node(processGroup.root,'details','')
+  row={root,summary:node(root,'summary',''),detail:node(root,'pre',''),group:processGroup,value:{}}
+  if(id)toolRows.set(id,row)
+ }
+ Object.assign(row.value,value)
+ const {title,status}=row.value
+ row.summary.textContent=[title||'工具操作',status].filter(Boolean).join(' · ')
+ row.detail.textContent=JSON.stringify(row.value,null,2)
+ if(status==='failed'&&!row.failed){
+  row.failed=true
+  executionError(row.root)
+  if(row.group.root.childElementCount===1)row.group.root.remove()
+  else processSummary(row.group,'发生错误')
+  if(row.group===processGroup)processGroup=null
+ }else if(!row.failed&&row.group===processGroup){
+  processSummary(row.group,title?'执行中 · '+title.slice(0,75):'执行中')
+ }
+}
 function append([kind,value]){
  $('empty')?.remove()
  const log=$('log')
@@ -149,7 +193,7 @@ function append([kind,value]){
    if(kind==='思考'){
     root=node(log,'details','')
     node(root,'summary','思考过程')
-   }
+   }else finishProcess('已完成')
    last={kind,node:node(root,'article',''),text:''}
   }
   last.text+=value
@@ -158,17 +202,19 @@ function append([kind,value]){
  }
  finishReply()
  if(kind==='你'){
-  processGroup=null
+  finishProcess('已结束')
+  errorGroup=null
+  toolRows.clear()
   node(log,'article',value,'user')
  }else if(kind==='工具'){
-  if(!processGroup){
-   processGroup=node(log,'details','')
-   node(processGroup,'summary','工具活动')
-  }
-  node(processGroup,'div',[value.title,value.status].filter(Boolean).join(' · ')||'工具更新')
+  toolActivity(value)
+ }else if(kind==='错误'){
+  finishProcess('发生错误')
+  executionError(value)
  }else if(kind==='执行结果'){
-  if(value.stopReason==='cancelled')node(log,'small','已停止')
-  processGroup=null
+  const stopped=value.stopReason==='cancelled'
+  if(stopped&&!processGroup)node(log,'small','已停止')
+  finishProcess(stopped?'已停止':'已完成')
  }else if(kind==='提示'){
   node(log,'p',value,'history-note')
  }
@@ -268,7 +314,8 @@ function draw(d){
  if(key!==d.key){
   log.replaceChildren()
   node(log,'div',d.resumed?'会话已恢复，可以继续对话。旧消息由 Dsh 保留。':'发送消息以开始对话').id='empty'
-  key=d.key;cursor=0;last=null;processGroup=null;submission=null
+  key=d.key;cursor=0;last=null;processGroup=null;errorGroup=null;submission=null
+  toolRows.clear()
  }
  state=d
  $('status').textContent=d.settingsStarting?'正在打开官方设置…':d.status==='就绪'?d.connection:d.status
