@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+import re
 
 ROOT = Path(os.environ.get("AGENT_TOOLS", str(Path.home() / "AgentTools")))
 CLI = [str(ROOT/'pwsh/pwsh.exe'), '-NoProfile', '-NonInteractive', '-File', str(ROOT/'agy/agy.ps1')]
@@ -46,6 +47,7 @@ class Session:
         self.seq = 0
         self.closing = False
         self.auto_approve = True
+        self.title = '新对话'
 
     def event(self,kind,value):
         self.events.append([kind,value])
@@ -76,6 +78,8 @@ class Session:
                     f.set_result(m['result'])
             return
         p = m.get('params',{})
+        if m.get('method')=='session/update' and self.sid is not None and p.get('sessionId')!=self.sid:
+            return
         if 'id' in m:
             if m['method']=='session/request_permission' and p.get('sessionId')==self.sid:
                 key = str(i)
@@ -98,8 +102,10 @@ class Session:
             self.commands = [x['name'] for x in u['availableCommands']]
         elif kind=='config_option_update':
             self.options = u['configOptions']
-        elif kind in ('agent_message_chunk','agent_thought_chunk') and u['content']['type']=='text':
-            self.event('回复' if kind=='agent_message_chunk' else '思考',u['content']['text'])
+        elif kind=='session_info_update':
+            self.title = u.get('title') or self.title
+        elif kind in ('user_message_chunk','agent_message_chunk','agent_thought_chunk') and u['content']['type']=='text':
+            self.event({'user_message_chunk':'你','agent_message_chunk':'回复','agent_thought_chunk':'思考'}[kind],u['content']['text'])
         else:
             self.event(kind,u)
 
@@ -126,7 +132,7 @@ class Session:
             if b'RESOURCE_EXHAUSTED' in line or b'HTTP 429' in line:
                 self.event('错误','agy: RESOURCE_EXHAUSTED / HTTP 429')
 
-    async def start(self):
+    async def start(self,session_id=None):
         try:
             self.version = await capture(CLI+['--version'],self.cwd)
             self.proc = await aio.create_subprocess_exec(*CLI,'acp','--stdio',cwd=self.cwd,
@@ -136,9 +142,13 @@ class Session:
             hello = await self.call('initialize',dict(protocolVersion=1,clientCapabilities={}))
             if hello.get('protocolVersion')!=1:
                 raise RuntimeError('ACP 版本不兼容，请更新插件')
-            s = await self.call('session/new',dict(cwd=self.cwd,mcpServers=[]))
-            self.sid = s['sessionId']
-            self.options = s['configOptions']
+            if session_id:
+                self.sid = session_id
+                s = await self.call('session/load',dict(sessionId=session_id,cwd=self.cwd,mcpServers=[]),60)
+            else:
+                s = await self.call('session/new',dict(cwd=self.cwd,mcpServers=[]))
+                self.sid = s['sessionId']
+            self.options = s.get('configOptions',[])
             self.models = {x['modelId']:x['name'] for x in s['models']['availableModels']}
             self.selected = s['models']['currentModelId']
             if not self.models:
@@ -214,13 +224,34 @@ class Session:
 
     def snapshot(self,a):
         index=a.get('cursor',0) if a.get('key')==self.key else 0
-        return dict(key=self.key,autoApprove=self.auto_approve,cwd=self.cwd,version=self.version,status=self.status,
+        return dict(key=self.key,sessionId=self.sid,title=self.title,autoApprove=self.auto_approve,cwd=self.cwd,version=self.version,status=self.status,
             models=self.models,selected=self.selected,usage=self.usage,compact='compact' in self.commands,
             groups=next((x['options'] for x in getattr(self,'options',[]) if x['id']=='model'),[]),
             permissions={k:v[1] for k,v in self.permissions.items()},index=index,
             events=self.events[index:index+200])
 
 session=None
+approval_settings={}
+
+async def history(s):
+    if s.status not in ('就绪','执行中','正在取消','设置模型'):
+        raise ValueError('请等待 CLI 连接完成后刷新历史')
+    rows=[]
+    cursor=None
+    seen=set()
+    while True:
+        result=await s.call('session/list',dict(cursor=cursor) if cursor else {})
+        rows.extend(result.get('sessions',[]))
+        cursor=result.get('nextCursor')
+        if not cursor or cursor in seen:
+            break
+        seen.add(cursor)
+    return sorted(rows,key=lambda x:x.get('updatedAt',''),reverse=True)
+
+def require_idle(s):
+    if s.status not in ('就绪','断开') or s.permissions:
+        raise ValueError('请先停止当前任务并处理权限请求')
+
 async def action(a):
     global session
     op=a.get('op','read')
@@ -232,10 +263,54 @@ async def action(a):
     s=session
     if op!='read' and a.get('key')!=s.key:
         raise ValueError('会话已变更，请刷新')
+    if op=='history':
+        return dict(history=await history(s),sessionId=s.sid,key=s.key)
+    if op in ('load','delete'):
+        require_idle(s)
+        sid=a.get('sessionId','')
+        if not isinstance(sid,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',sid):
+            raise ValueError('无效会话 ID')
+        rows=await history(s)
+        row=next((x for x in rows if x.get('sessionId')==sid),None)
+        if not row:
+            raise ValueError('历史会话已不存在，请刷新列表')
+        if op=='delete' and a.get('confirmSessionId')!=sid:
+            raise ValueError('删除操作需要确认对应会话')
+        if op=='load' and sid==s.sid:
+            return s.snapshot(a)
+        if op=='load':
+            cwd=Path(row.get('cwd') or s.cwd)
+            if not cwd.is_absolute() or not cwd.is_dir():
+                raise ValueError('历史工作目录不存在，请先恢复该目录：'+str(cwd))
+            candidate=Session(cwd)
+            candidate.auto_approve=approval_settings.get(sid,True)
+            candidate.title=row.get('title') or '未命名对话'
+            await candidate.start(sid)
+            if candidate.status!='就绪':
+                raise RuntimeError('加载失败，已保留当前会话：'+str(candidate.events[-1][1]))
+            approval_settings[s.sid]=s.auto_approve
+            session=candidate
+            await s.close()
+        else:
+            if sid==s.sid:
+                candidate=Session(s.cwd)
+                await candidate.start()
+                if candidate.status!='就绪':
+                    raise RuntimeError('无法创建替代会话，已取消删除')
+                session=candidate
+                await s.close()
+            try:
+                await capture(CLI+['conversations','clean','--yes',sid],session.cwd,60)
+            except Exception as e:
+                session.event('错误','删除失败，原历史仍需重新检查：'+str(e))
+            else:
+                approval_settings.pop(sid,None)
+        return session.snapshot(a)
     if op=='approval':
         if not isinstance(a.get('autoApprove'),bool):
             raise ValueError('审批设置无效')
         s.auto_approve=a['autoApprove']
+        approval_settings[s.sid]=s.auto_approve
         for request in list(s.permissions):
             s.try_approve(request)
     elif op=='answer':
@@ -249,11 +324,11 @@ async def action(a):
         paths=await capture([sys.executable,'-I','-B','-c',DIALOG,a['type'],s.cwd],s.cwd,None)
         return dict(paths=list(filter(bool,json.loads(paths))))
     elif op=='reset':
-        if s.status not in ('就绪','断开') or s.permissions:
-            raise ValueError('请先停止当前任务并处理权限请求')
+        require_idle(s)
         cwd=Path(a['cwd'])
         if not cwd.is_absolute() or not cwd.is_dir():
             raise ValueError('工作目录无效 '+str(cwd))
+        approval_settings[s.sid]=s.auto_approve
         await s.close()
         session=Session(cwd)
         session.task=aio.create_task(session.start())
@@ -291,7 +366,7 @@ def tool(name,entry=False):
     meta={'ui':{'resourceUri':URI,'visibility':['app']},'ui/resourceUri':URI}
     if entry:
         meta['openai/ui']={'entrypoints':[{'type':'global'}]}
-    props={k:{'type':'string'} for k in 'op key text model cwd request choice type'.split()}
+    props={k:{'type':'string'} for k in 'op key text model cwd request choice type sessionId confirmSessionId'.split()}
     props['autoApprove']={'type':'boolean'}
     props['cursor']={'type':'integer','minimum':0}
     result = dict(name=name,title='绿檀 · Antigravity',description='Antigravity CLI 本机会话',

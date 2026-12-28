@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 import json
+from unittest.mock import AsyncMock, patch
 import server as app
 
 class ChatTests(unittest.IsolatedAsyncioTestCase):
@@ -88,6 +89,44 @@ class ChatTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):await app.action(dict(key=self.s.key,**args))
         with self.assertRaises(ValueError):await app.action(dict(key='stale',op='reset'))
         self.assertFalse(self.sent)
+
+    async def test_history_pages_and_sort(self):
+        replies=[dict(sessions=[dict(sessionId='b',updatedAt='2026-01-02')],nextCursor='next'),dict(sessions=[dict(sessionId='a',updatedAt='2026-01-03')])]
+        self.s.call=AsyncMock(side_effect=replies)
+        self.assertEqual([x['sessionId'] for x in await app.history(self.s)],['a','b'])
+        self.assertEqual(self.s.call.call_args_list[1].args,('session/list',{'cursor':'next'}))
+
+    async def test_history_load_failure_keeps_current(self):
+        self.s.call=AsyncMock(return_value=dict(sessions=[dict(sessionId='old',cwd=self.s.cwd)]))
+        async def failed(candidate,session_id=None):
+            candidate.status='断开';candidate.event('错误','load failed')
+        with patch.object(app.Session,'start',failed):
+            with self.assertRaisesRegex(RuntimeError,'已保留当前会话'):
+                await app.action(dict(op='load',key=self.s.key,sessionId='old'))
+        self.assertIs(app.session,self.s)
+
+    async def test_delete_requires_exact_confirmation_and_idle(self):
+        self.s.call=AsyncMock(return_value=dict(sessions=[dict(sessionId='old',cwd=self.s.cwd)]))
+        with patch.object(app,'capture',AsyncMock()) as capture:
+            for sid,confirm in [('old','wrong'),('--all','--all'),('missing','missing')]:
+                with self.assertRaises(ValueError):
+                    await app.action(dict(op='delete',key=self.s.key,sessionId=sid,confirmSessionId=confirm))
+            self.s.status='执行中'
+            with self.assertRaises(ValueError):
+                await app.action(dict(op='delete',key=self.s.key,sessionId='old',confirmSessionId='old'))
+            capture.assert_not_called()
+
+    async def test_delete_uses_only_listed_id(self):
+        self.s.call=AsyncMock(return_value=dict(sessions=[dict(sessionId='old',cwd=self.s.cwd)]))
+        with patch.object(app,'capture',AsyncMock(return_value='Deleted')) as capture:
+            await app.action(dict(op='delete',key=self.s.key,sessionId='old',confirmSessionId='old'))
+            self.assertEqual(capture.call_args.args[0][-4:],['conversations','clean','--yes','old'])
+            self.assertIs(app.session,self.s)
+
+    async def test_replayed_users_and_other_session_isolation(self):
+        self.s.receive(dict(method='session/update',params=dict(sessionId='other',update=dict(sessionUpdate='agent_message_chunk',content=dict(type='text',text='wrong')))))
+        self.s.receive(dict(method='session/update',params=dict(sessionId='a',update=dict(sessionUpdate='user_message_chunk',content=dict(type='text',text='history')))))
+        self.assertEqual(self.s.events,[['你','history']])
 
 if __name__=='__main__':
     unittest.main()
