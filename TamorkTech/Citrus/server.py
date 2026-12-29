@@ -6,9 +6,10 @@ import subprocess
 import tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from deepseek import balance
 from metrics import Reader
 reader=Reader()
-URI="ui://Citrus/dashboard-v5.html"
+URI="ui://Citrus/dashboard-v6.html"
 MIME="text/html;profile=mcp-app"
 UID=r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
 AGY_DIR = Path(os.environ.get("AGENT_TOOLS", str(Path.home() / "AgentTools")))
@@ -29,11 +30,13 @@ def tool(name,entry=False):
     if entry:
         meta["openai/ui"]={"entrypoints":[{"type":"global"}]}
     schema={"type":"object","properties":{},"additionalProperties":False}
-    remote = name == "Citrus_antigravity_usage"
+    remote = name in ("Citrus_antigravity_usage", "Citrus_deepseek_balance")
     result = dict(name=name,title="Antigravity 额度" if remote else "紫柚 · 监控阀",
                 description="查询已登录账户的 Antigravity 额度" if remote else "只读本地用量快照",
                 inputSchema=schema,
                 annotations=dict(readOnlyHint=True,destructiveHint=False,openWorldHint=remote),_meta=meta)
+    if name == "Citrus_deepseek_balance":
+        result.update(title="DeepSeek 余额", description="使用青榆的官方 API Key 查询账户余额")
     if entry and ICONS:
         result["icons"] = ICONS
     return result
@@ -165,11 +168,13 @@ def rpc(m):
     method=m["method"];p=m.get("params") or {}
     if method=="initialize":return dict(protocolVersion=p["protocolVersion"] if p.get("protocolVersion") in ["2024-11-05","2025-03-26","2025-06-18","2025-11-25"] else "2025-11-25",capabilities={"tools":{},"resources":{}},serverInfo=dict(name="Citrus",version="0.5.0",icons=ICONS))
     if method=="ping":return {}
-    if method=="tools/list":return {"tools":[tool("Citrus_open",True),tool("Citrus_read"),tool("Citrus_antigravity_usage")]}
+    if method=="tools/list":return {"tools":[tool("Citrus_open",True),tool("Citrus_read"),tool("Citrus_antigravity_usage"),tool("Citrus_deepseek_balance")]}
     res=dict(uri=URI,mimeType=MIME,name="紫柚 · 监控阀")
     if method=="resources/list":return {"resources":[res]}
     if method=="resources/templates/list":return {"resourceTemplates":[]}
     if method=="resources/read" and p["uri"]==URI:return {"contents":[dict(res,text=Path(__file__).with_name("panel.html").read_text("utf8"))]}
+    if method=="tools/call" and p["name"]=="Citrus_deepseek_balance":
+        return dict(content=[], structuredContent=balance())
     if method=="tools/call" and p["name"]=="Citrus_antigravity_usage":
         return dict(content=[],structuredContent=antigravity_usage())
     if method=="tools/call" and p["name"] in ("Citrus_open","Citrus_read"):
